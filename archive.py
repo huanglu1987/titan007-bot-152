@@ -1,4 +1,4 @@
-"""本机和 GitHub 共用的午报校验与原子归档。只读写专用私有仓库的 reports 分支。"""
+"""本机和 GitHub 共用的午报校验与原子归档。只读写指定仓库的 reports 分支。"""
 import csv
 import hashlib
 import html
@@ -14,6 +14,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 REPO = "huanglu1987/titan007-bot-152"
+REPO_ID = 1497829434
 ZONE = ZoneInfo("Asia/Shanghai")
 VERSION = "15.2"
 LINK = f"https://github.com/{REPO}/tree/reports"
@@ -43,10 +44,13 @@ def tree(sha):
     return {e["path"]: e["sha"] for e in t["tree"]}
 
 
+def verify_repo(info):
+    if info.get("full_name") != REPO or info.get("id") != REPO_ID or info.get("fork") is not False:
+        raise RuntimeError("仓库名称或编号不符，停止同步")
+
+
 def state(key):
-    info = api()
-    if info["full_name"] != REPO or not info["private"] or info["visibility"] != "private":
-        raise RuntimeError("仓库名称或可见性改变，停止同步")
+    verify_repo(api())
     head = api("/git/ref/heads/reports")["object"]["sha"]
     base = api("/git/commits/" + head)["tree"]["sha"]
     sub = tree(base).get(key)

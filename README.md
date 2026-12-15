@@ -1,10 +1,10 @@
 # 球探胜平负 15.2
 
-[打开最新正式午报](https://github.com/huanglu1987/titan007-bot-152/tree/reports) · [运行记录和手动补跑](https://github.com/huanglu1987/titan007-bot-152/actions/workflows/noon.yml)
+[打开最新午报](https://github.com/huanglu1987/titan007-bot-152/blob/reports/README.md) · [历次报告](https://github.com/huanglu1987/titan007-bot-152/tree/reports) · [运行记录](https://github.com/huanglu1987/titan007-bot-152/actions/workflows/noon.yml)
 
 以北京时间为准，比赛窗口从当天 12:00 到次日 12:00 前。只纳入至少 5 家不同公司有效欧赔的比赛。保留 15.2 赛果模型、次选分配与独立机会模拟，未接入投注或外部通知。
 
-1. 本机提前准备，在 12:00 由 ORCA 汇总。核对聊天送达和报告后，同步到私有 reports 分支。当天目录按 YYYY-MM-DD 命名。
+1. 本机提前准备，在 12:00 由 ORCA 汇总。核对聊天送达和报告后，同步到公开的 reports 分支。当天目录按 YYYY-MM-DD 命名。
 2. GitHub 在 12:17 和 12:47 检查当天目录。已归档就结束。读取失败则报错，避免把网络异常当成缺报。定时触发可能排队或跳过。
 3. 缺报才补跑。仅使用仍未开球的场次，初赔须在当日中午前已经开出。无法补做已开球场次和错过的午间报价模拟。云端数据源可能与本机可见范围不同。
 4. 本机和云端都以首次通过校验并成功归档的版本为准。已归档的结果不会因重复检查或迟到补报被覆盖。若 Mac 已生成但同步失败，云端可能再次计算。

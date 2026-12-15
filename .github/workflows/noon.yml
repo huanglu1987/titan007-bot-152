@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   report:
-    if: github.ref == 'refs/heads/main' && github.event.repository.private == true
+    if: github.ref == 'refs/heads/main' && github.repository == 'huanglu1987/titan007-bot-152' && github.repository_id == '1497829434'
     runs-on: ubuntu-24.04
     timeout-minutes: 27
     env:
