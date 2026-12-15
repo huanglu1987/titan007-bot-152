@@ -1,0 +1,70 @@
+{
+  "when": "2026-12-13T23:02:51+08:00",
+  "n": 1063,
+  "first": "2025-12-05 04:00",
+  "last": "2026-05-25 03:00",
+  "models": {
+    "main": [
+      193,
+      250,
+      252,
+      235,
+      133
+    ],
+    "no_line": [
+      193,
+      250,
+      252,
+      235,
+      133
+    ],
+    "no_cash": [
+      193,
+      250,
+      252,
+      235,
+      133
+    ],
+    "none": [
+      193,
+      250,
+      252,
+      235,
+      133
+    ],
+    "swap": [
+      193,
+      250,
+      252,
+      235,
+      133
+    ],
+    "live": [
+      193,
+      250,
+      252,
+      235,
+      133
+    ]
+  },
+  "sources": {
+    "九代收益验证/复算/sample9.py": "1c0f8f584a8fa1cae38fac0d6a35ea231db36d175a217909ee90cc8aa729454d",
+    "九代收益验证/复算/design9.py": "733f83dd45ee4fdadeca7b73e140b24256947b1172df59ca7d9b377c971d5def",
+    "九代收益验证/复算/pre9.py": "d17c552a42a9f9c1ce3a9047c7e75bc908fa9e907f31fb633434e2994ed416aa",
+    "九代收益验证/复算/model9.py": "1c4656da81a44fb2d65e5efabd9f831911b9d706c3a00541b6dc16df684a8a2e",
+    "九代收益验证/复算/trade9.py": "cb338b271bb6fe1be8c3db84edbfef3c424fb702ab934476a33a23b708e3e8ea",
+    "九代收益验证/检验方案.json": "d0dcd8b1ba64ebb3756774019f2422ad159cd00672844a67e53cc9a1ce23b640",
+    "九代收益验证/数据/技术历史.gz": "2cfa9730b2209d6191e70202fbd89ecee3c5f9e6d8f2f4cab3b20b29c5959871",
+    "九代收益验证/数据/旧训练报价.gz": "837a0ca33597e91d3dd2a2548cfeabf4422508c88b8d4dccfe1f271e214fe810",
+    "九代收益验证/数据/train.npz": "787149c6d62b8f3cc60c2c1a57989806592ff281b9e64a0830815da0103fb165",
+    "八代模型/数据/临场成交.gz": "0342fe1af55332c5cf9e8eb1b81baebabb253a0995151ce5108355d059f80e3b",
+    "六代模型/数据/训练赛果.npz": "19bac4034fc95a986f2b1067df8ba5567539d799a8d230304b37e2b540dbc0aa",
+    "八代模型/权重/十月验证.json": "667cbff2c2793c7b9dc5142c952b7fd6ab07279521575190f48cd6870cbed8c9",
+    "九代收益验证/权重/main.json": "6a66ab297ae6497f72b2888f32be4c1103bc4d162f32ae52b29403cafe5e1099",
+    "九代收益验证/权重/no_line.json": "73948ba901ef03ac3885846445902da34750604c41e4803d84756a5ded29167c",
+    "九代收益验证/权重/no_cash.json": "821cb377e4a7edb79a88d243649ee52701f7bee9e5e5bf45f4a09ed507d6000c",
+    "九代收益验证/权重/none.json": "30c6c9f21dd780f1eebeb0dddc14f3e2deed34808f41badf2a8b43158ae21851",
+    "九代收益验证/权重/swap.json": "331d133156ed69dc1dcab66616dd00b8c03d02a58c9508bea118f2fefbd83cd7",
+    "九代收益验证/权重/live.json": "94e8efe6e3cb9045fbb0ad79e4bfc460caf0650791e48e8a9de78dc9b7a6c0b0"
+  }
+}

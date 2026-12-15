@@ -1,0 +1,64 @@
+{
+  "version": "15.0",
+  "time": "2026-12-15T20:19:39+08:00",
+  "dev": [
+    "2026-05-01",
+    "2026-06-01",
+    "2026-07-01",
+    "2026-08-01",
+    "2026-09-01",
+    "2026-10-01"
+  ],
+  "hold": "2026-10-01",
+  "cutoff": "2026-09-29 16:00",
+  "lag": 32,
+  "share": 0.7,
+  "cap": 0.08,
+  "high": 2.4,
+  "expert": 0.35,
+  "discount": 0.75,
+  "cost": 0.02,
+  "bar": 0.03,
+  "max_price": 8.0,
+  "source": {
+    "n": 33798,
+    "original": {
+      "early": 4661,
+      "main": 18379,
+      "extra": 7458,
+      "new": 3300
+    },
+    "extra": {
+      "四代模型/数据/独立赛前.gz": 754,
+      "六代模型/数据/末两日赛前.gz": 547,
+      "八代模型/数据/无比分字段.gz": 1998,
+      "球探胜平负/data/markets.jsonl.gz": 1
+    },
+    "inputs": "f4ca7577e363bfff61c3cd09a1d2b49c0570068c0325a3f0f9b49b53b6e221e8",
+    "outcomes": "27f579b54b1d90c6c8210ecc1fb6341c485849c400605d26e34bd811645a9059",
+    "sources14": {
+      "临场.npz": "fecda1736a7d51f90c375a9ed4f070b89ac3105b8a6beae5146bc7b63d2383a5",
+      "午间.npz": "5dac82c7b31b5440f6285ef344040eb28dfdf4906434dbf9f80fa2436ca60695",
+      "独立赛果.npz": "a5319e39645f425cfc611d5ed6647174ec526d1777911c8e851f4812f5734eb8",
+      "结算.npz": "f382fdfbe96525e26a76d66bd524521aade97cfa500a8fa9dc6d1c1a253fd0b0"
+    }
+  },
+  "code": {
+    "env15.py": "eed9be8072096bf04333488b966022a1a3c863d3e24b112983a79612ccb89e3b",
+    "result15.py": "d18e62e6b943257ea990db244b66dd51123a10e3ccc95ece420829cbb0f8815b",
+    "profit15.py": "35687d17ad293a45781215d2ee526c8ab2f6048e9d03258ebb141aaf24053fc8",
+    "train15.py": "96310ca21ec7e88cc33c877507145326c77f085f4c3322d4dcbeeb664b9e360b",
+    "inputs15.py": "44c343cf71c8935c34e3d00ca99b3cc37f35b1cb116c9c3021ebc6d0f05ad4c1"
+  },
+  "dependencies": {
+    "球探胜平负/bot12.py": "13640c43e03cdd6ad86f41bdde04dc99b9960b554a1143c278e8ed9b1a394ecc",
+    "十二代独立预测/权重/锁定.json": "23742f270f6be5a39c17e977082fe3290e02667f5e3aef93749e67372cee1725",
+    "十四代双模型/复算/returns14.py": "0cd68b059f8c086ca8808ad620994184714e5be538499d6644002fea0851a9a7",
+    "十四代双模型/复算/shared14.py": "89669d15fe16e75bbb5e1850bab04054b132686aecce8c666e8de5755aa194e0",
+    "球探胜平负/bot11.py": "d00ff1f084371525a7cdbe4c514763bb6b7c1553815fa900d497a1466afb7558",
+    "十四代双模型/复算/query14.py": "8f28ed2f8755921b16cecad6e1c2f5351d4da15148574d7ff033ff41490e8dc6",
+    "球探胜平负/predict.py": "36e37247da95194c410b2df5d2807b608dc11026f60306e84e46b05a83664ef6",
+    "球探胜平负/model.json": "de1cbd2a412662b9dfec0c4e37714f0d25b6dedef289bc458bf992fcaae45d1f"
+  },
+  "selection": "5至9月逐月前推。赛果按多分类对数损失，收益按加权均方误差选参。"
+}

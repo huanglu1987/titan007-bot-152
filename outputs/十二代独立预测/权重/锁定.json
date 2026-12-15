@@ -1,0 +1,103 @@
+{
+  "weights": {
+    "outcome": {
+      "file": "2026-10-01-outcome.ubj",
+      "sha256": "c7d67f67685942ce23b653cbe5e1a24fc802685e15bd14fb441c7d9c8ddc067e"
+    },
+    "home": {
+      "file": "2026-10-01-home.ubj",
+      "sha256": "5958b44228d36b9721dd980d26abbf6150d5f0b99c29a7ac5f3200bdfd1a0275"
+    },
+    "away": {
+      "file": "2026-10-01-away.ubj",
+      "sha256": "b67f882feef35eac281b7a955f2d4a325009708f3444c9728b076f0a17dce3f4"
+    }
+  },
+  "train_count": 583992,
+  "last": "2026-09-29 15:00",
+  "start": "2026-10-01",
+  "end": "2027-01-01",
+  "stages": [
+    {
+      "weights": {
+        "outcome": {
+          "file": "2026-01-01-outcome.ubj",
+          "sha256": "53dccd1fea1dba9c5328037cc13b54f35e429621809b0aff38884c76c5956c75"
+        },
+        "home": {
+          "file": "2026-01-01-home.ubj",
+          "sha256": "ec3449034e35d22c39e6777681bc61d9be03c7509e8541a8093a92a35f00ab38"
+        },
+        "away": {
+          "file": "2026-01-01-away.ubj",
+          "sha256": "b1590bef281ad3a126be52bf3149e97221ee26dece23eb50d2ac1618f07a50e6"
+        }
+      },
+      "train_count": 436891,
+      "last": "2025-12-30 15:00",
+      "start": "2026-01-01",
+      "end": "2026-10-01"
+    },
+    {
+      "weights": {
+        "outcome": {
+          "file": "2026-10-01-outcome.ubj",
+          "sha256": "c7d67f67685942ce23b653cbe5e1a24fc802685e15bd14fb441c7d9c8ddc067e"
+        },
+        "home": {
+          "file": "2026-10-01-home.ubj",
+          "sha256": "5958b44228d36b9721dd980d26abbf6150d5f0b99c29a7ac5f3200bdfd1a0275"
+        },
+        "away": {
+          "file": "2026-10-01-away.ubj",
+          "sha256": "b67f882feef35eac281b7a955f2d4a325009708f3444c9728b076f0a17dce3f4"
+        }
+      },
+      "train_count": 583992,
+      "last": "2026-09-29 15:00",
+      "start": "2026-10-01",
+      "end": "2027-01-01"
+    }
+  ],
+  "trained": "2026-12-14 21:26:19",
+  "params": {
+    "objective": "multi:softprob",
+    "num_class": 3,
+    "eval_metric": "mlogloss",
+    "tree_method": "hist",
+    "max_depth": 5,
+    "eta": 0.067,
+    "subsample": 0.85,
+    "colsample_bytree": 0.82,
+    "min_child_weight": 100,
+    "reg_lambda": 18,
+    "seed": 1214,
+    "nthread": 3,
+    "max_bin": 96
+  },
+  "goal_params": {
+    "objective": "count:poisson",
+    "tree_method": "hist",
+    "max_depth": 5,
+    "eta": 0.067,
+    "subsample": 0.85,
+    "colsample_bytree": 0.82,
+    "min_child_weight": 180,
+    "reg_lambda": 18,
+    "seed": 1214,
+    "nthread": 3,
+    "max_bin": 96,
+    "max_delta_step": 0.45
+  },
+  "rounds": 145,
+  "lag": 32,
+  "version": "12.0",
+  "fields": [
+    "at",
+    "lg",
+    "home",
+    "away",
+    "neutral",
+    "major"
+  ]
+}

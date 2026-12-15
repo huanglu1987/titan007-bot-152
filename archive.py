@@ -1,0 +1,201 @@
+"""本机和 GitHub 共用的午报校验与原子归档。只读写专用私有仓库的 reports 分支。"""
+import csv
+import hashlib
+import html
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+REPO = "huanglu1987/titan007-bot-152"
+ZONE = ZoneInfo("Asia/Shanghai")
+VERSION = "15.2"
+LINK = f"https://github.com/{REPO}/tree/reports"
+GH = "/opt/homebrew/bin/gh" if sys.platform == "darwin" else "gh"
+
+
+def today():
+    return datetime.now(ZONE).date()
+
+
+def api(path="", method="GET", data=None):
+    cmd = [GH, "api", "--hostname", "github.com", "--method", method, "repos/" + REPO + path]
+    if data is not None:
+        cmd.extend(["--input", "-"])
+    r = subprocess.run(cmd, input=json.dumps(data, ensure_ascii=False).encode() if data else None,
+                       capture_output=True, timeout=45)
+    if r.returncode:
+        code = re.search(rb"HTTP (\d{3})", r.stderr + r.stdout[:300])
+        raise RuntimeError(f"GitHub {method} {path} 失败 " + (code[1].decode() if code else "无法连接"))
+    return json.loads(r.stdout)
+
+
+def tree(sha):
+    t = api("/git/trees/" + sha)
+    if t["truncated"]:
+        raise RuntimeError("报告目录读取不完整")
+    return {e["path"]: e["sha"] for e in t["tree"]}
+
+
+def state(key):
+    info = api()
+    if info["full_name"] != REPO or not info["private"] or info["visibility"] != "private":
+        raise RuntimeError("仓库名称或可见性改变，停止同步")
+    head = api("/git/ref/heads/reports")["object"]["sha"]
+    base = api("/git/commits/" + head)["tree"]["sha"]
+    sub = tree(base).get(key)
+    return head, base, tree(sub) if sub else {}
+
+
+def present(files):
+    return {"README.md", "status.json"} <= files.keys() and (
+        {"matches.csv", "matches.html"} <= files.keys() or "empty.txt" in files)
+
+
+def safe(s):
+    return html.escape(" ".join(str(s).split())).translate(str.maketrans(
+        {"|": "｜", "@": "＠", "[": "［", "]": "］", "*": "＊", "\x60": "｀", "\\": "＼"}))
+
+
+def validate(day, table, page, expected):
+    records = list(csv.DictReader(io.StringIO(table.lstrip("\ufeff"))))
+    if not records or len(records) != expected or len(records) != page.count("<details "):
+        raise ValueError("HTML、CSV 与记录场次不一致")
+    if len({int(r["比赛ID"]) for r in records}) != expected:
+        raise ValueError("重复比赛")
+    start = datetime.combine(day, datetime.min.time()).replace(hour=12)
+    for r in records:
+        at = datetime.fromisoformat(r["开赛时间(北京)"])
+        pred = datetime.fromisoformat(r["预测时间(北京)"])
+        price = datetime.fromisoformat(r["欧赔采集时间"]).astimezone(ZONE).replace(tzinfo=None)
+        if not (start <= at < start + timedelta(days=1) and day <= pred.date()
+                and price.replace(microsecond=0) <= pred < at):
+            raise ValueError("赛前时点不符")
+        if r["模型版本"] != VERSION or r["赛果模型版本"] != VERSION or int(r["欧赔家数"]) < 5:
+            raise ValueError("模型版本或欧赔家数不符")
+        if r["首选"] not in ("主胜", "平局", "客胜") or r["次选"] == r["首选"]:
+            raise ValueError("首选或次选异常")
+        chances = [float(r[k].removesuffix("%")) for k in ("主胜", "平局", "客胜")]
+        if not all(0 <= x <= 100 for x in chances) or abs(sum(chances) - 100) > .01:
+            raise ValueError("概率总和异常")
+    return records
+
+
+def prepare(day, folder, total, source, notes=()):
+    end = day + timedelta(days=1)
+    stem = folder / f"{day:%Y%m%d}-1200至{end:%Y%m%d}-1200前"
+    files, rows = {}, []
+    if total:
+        for ext in ("csv", "html"):
+            file = stem.with_suffix("." + ext)
+            if file.is_symlink():
+                raise ValueError("报告文件不应是链接")
+            files["matches." + ext] = file.read_bytes().decode("utf-8")
+        rows = validate(day, files["matches.csv"], files["matches.html"], total)
+    else:
+        files["empty.txt"] = "本次没有符合至少五家有效欧赔条件的未开赛场次。\n"
+    if any(re.search(r"/Users/|file://|github_pat_|gh[pousr]_[A-Za-z0-9]{20}|-----BEGIN .*PRIVATE KEY", s) for s in files.values()):
+        raise ValueError("报告中发现本机信息或疑似凭据，停止上传")
+    dual = sum(bool(r["次选"]) for r in rows)
+    status = {"date": str(day), "model": VERSION, "source": source, "matches": total,
+              "double": dual, "created": datetime.now(ZONE).isoformat(timespec="seconds")}
+    files["status.json"] = json.dumps(status, ensure_ascii=False, indent=2) + "\n"
+    lines = [f"# 球探胜平负 · {source} · {day}", "",
+             f"北京时间 {day} 12:00 至 {end} 12:00 前。模型 {VERSION}，有效欧赔至少 5 家。",
+             "", f"**{total} 场**，单选 {total-dual} 场，双选 {dual} 场。首选由模型决定，概率为原始输出。", ""]
+    for note in notes:
+        lines.extend([safe(note), ""])
+    if source != "本机 ORCA":
+        lines.extend(["本次仅覆盖运行时还未开球的比赛。未在午间采集的报价无法用于午间机会模拟。", ""])
+    if rows:
+        lines.extend(["|北京时间|赛事|主队|客队|首选|次选|主胜|平局|客胜|欧赔家数|模拟方向|",
+                      "|---|---|---|---|---|---|---:|---:|---:|---:|---|"])
+        for r in rows:
+            fields = [r["开赛时间(北京)"][5:], r["赛事"], r["主队"], r["客队"], r["首选"],
+                      r["次选"] or "—", r["主胜"], r["平局"], r["客胜"], r["欧赔家数"], r["模拟方向"] or "—"]
+            lines.append("|" + "|".join(map(safe, fields)) + "|")
+    else:
+        lines.append(files["empty.txt"])
+    files["README.md"] = "\n".join(lines) + "\n"
+    return files
+
+
+def blob_id(s):
+    data = s.encode()
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def publish(day, files, trial=False):
+    key = ("trial-" if trial else "") + str(day)
+    for attempt in range(3):
+        try:
+            head, base, existing = state(key)
+            if present(existing):
+                print("已归档，保留首次成功结果", key)
+                return
+            if day != today():
+                raise RuntimeError("已跨日，拒绝写入过期午报")
+            payload = {key + "/" + k: v for k, v in files.items()}
+            if not trial or "README.md" not in tree(base):
+                payload["README.md"] = f"[打开 {key} 报告目录]({LINK}/{key})\n\n" + files["README.md"]
+            entries = [dict(path=k, mode="100644", type="blob", content=v) for k,v in payload.items()]
+            new = api("/git/trees", "POST", {"base_tree": base, "tree": entries})["sha"]
+            saved = tree(tree(new)[key])
+            if any(saved.get(k) != blob_id(v) for k,v in files.items()):
+                raise RuntimeError("远端内容与待归档文件不符")
+            c = api("/git/commits", "POST", {"message": "球探 15.2 " + key, "parents":[head], "tree":new})
+            updated = api("/git/refs/heads/reports", "PATCH", {"sha": c["sha"], "force":False})
+            if updated["object"]["sha"] != c["sha"]:
+                raise RuntimeError("远端更新未确认")
+            print("已核对远端文件", key, len(files))
+            return
+        except (RuntimeError, subprocess.TimeoutExpired):
+            if attempt == 2:
+                raise
+            time.sleep(3 * (attempt + 1))
+
+
+def check():
+    now = datetime.now(ZONE)
+    if now.hour < 12 or (os.environ["GITHUB_EVENT_NAME"] == "schedule" and now.hour == 12 and now.minute < 17):
+        raise RuntimeError("仍在本机优先时段，停止补跑")
+    trial = os.environ.get("TRIAL") == "true"
+    key = ("trial-" if trial else "") + str(now.date())
+    for i in range(3):
+        try:
+            done = present(state(key)[2])
+            break
+        except (RuntimeError, subprocess.TimeoutExpired):
+            if i == 2:
+                raise
+            time.sleep(5)
+    with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+        print(f"run={'false' if done else 'true'}",file=out)
+        print("day=" + str(now.date()),file=out)
+    if done:
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+            print(f"[{key} 已有核验通过的午报]({LINK}/{key})，本次跳过云端预测。",file=out)
+        print("已有午报，跳过云端预测。")
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "check":
+        check()
+    elif sys.argv[1] == "save":
+        day = date.fromisoformat(os.environ["REPORT_DAY"])
+        dest = Path("bundle")
+        files = {p.name: p.read_bytes().decode() for p in dest.iterdir()
+                 if p.is_file() and not p.is_symlink() and p.name in
+                 ("matches.csv", "matches.html", "README.md", "status.json", "empty.txt")}
+        meta = json.loads(files["status.json"])
+        if not present(files) or meta["date"] != str(day) or meta["model"] != VERSION:
+            raise ValueError("报告日期或版本不符")
+        if meta["matches"]:
+            validate(day, files["matches.csv"], files["matches.html"], meta["matches"])
+        publish(day, files, os.environ.get("TRIAL") == "true")

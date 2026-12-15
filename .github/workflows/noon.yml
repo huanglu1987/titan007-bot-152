@@ -1,0 +1,67 @@
+name: 球探午报 · 本机优先
+on:
+  schedule:
+    - cron: '17,47 4 * * *'
+  workflow_dispatch:
+    inputs:
+      trial:
+        description: '单独试跑，不占用正式午报日期'
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: titan007-noon
+  cancel-in-progress: false
+jobs:
+  report:
+    if: github.ref == 'refs/heads/main' && github.event.repository.private == true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 27
+    env:
+      TZ: Asia/Shanghai
+      TRIAL: ${{ inputs.trial == true && 'true' || 'false' }}
+      PYTHONDONTWRITEBYTECODE: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 核对当天本机或云端已存午报
+        id: first
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 archive.py check
+      - if: steps.first.outputs.run == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - if: steps.first.outputs.run == 'true'
+        name: 安装 Linux 运行依赖
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - if: steps.first.outputs.run == 'true'
+        name: 预测前再次检查，避免与迟到的本机同步重复
+        id: second
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python archive.py check
+      - if: steps.second.outputs.run == 'true'
+        name: 球探 15.2 赛前预测
+        env:
+          REPORT_DAY: ${{ steps.second.outputs.day }}
+        run: python -u cloud.py
+      - if: steps.second.outputs.run == 'true'
+        name: 核对并归档到 reports 分支
+        env:
+          REPORT_DAY: ${{ steps.second.outputs.day }}
+          GH_TOKEN: ${{ github.token }}
+        run: python archive.py save
+      - if: steps.second.outputs.run == 'true' && !cancelled()
+        name: 保存本次运行文件
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: titan007-152-${{ steps.second.outputs.day }}-${{ github.run_id }}
+          path: bundle/
+          if-no-files-found: error
+          retention-days: 7

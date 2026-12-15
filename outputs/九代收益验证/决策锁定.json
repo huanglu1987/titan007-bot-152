@@ -1,0 +1,23 @@
+{
+  "when": "2026-12-13T23:14:35+08:00",
+  "n": 3405,
+  "signals": {
+    "main": 170,
+    "all": 2141,
+    "low": 2141,
+    "fair": 55,
+    "draw": 88,
+    "none": 137,
+    "no_line": 151,
+    "no_cash": 174,
+    "swap": 492
+  },
+  "digest": {
+    "数据/留出决策.npz": "977414e890b5ad4d628afdc02b4cd22d9478cf59bb3ef7b41068feb5aab80b6f",
+    "数据/新组报价.gz": "00ac1aa98a9b409dff938ea203ff88c0dbfcc508d01a93f7ec9e374f4acfd134",
+    "数据/新组成交.gz": "71ba569b24ca2a3fc592547cea4bb43f1c21c18ed2dd382c629b5a73950230d4",
+    "数据/先前首发伤停.gz": "ffe9f2a2809e993b97567b4c692cdbf26f535ca23ec20dcb2428ec2046ea622f",
+    "数据/hold.npz": "cf0a334324e4ec4acb97261672e278df5c2f5a66af72d68e2ca78564aefe3697",
+    "模型锁定.json": "51423db6549550ba39a0569b9e1cc9dbfe0880b962f41c46e396c7816d62935e"
+  }
+}

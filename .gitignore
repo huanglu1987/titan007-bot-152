@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.env*
+.DS_Store
+/work/
+/reports/
+/outputs/球探胜平负/查询结果/
+/bundle/
