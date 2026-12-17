@@ -16,7 +16,13 @@ from zoneinfo import ZoneInfo
 REPO = "huanglu1987/titan007-bot-152"
 REPO_ID = 1497829434
 ZONE = ZoneInfo("Asia/Shanghai")
-VERSION = "15.2"
+VERSION = "29.3"
+
+
+def expected_version(day):
+    return "15.2" if day.isoformat() < "2026-12-17" else VERSION
+
+
 LINK = f"https://github.com/{REPO}/tree/reports"
 GH = "/opt/homebrew/bin/gh" if sys.platform == "darwin" else "gh"
 
@@ -81,8 +87,16 @@ def validate(day, table, page, expected):
         if not (start <= at < start + timedelta(days=1) and day <= pred.date()
                 and price.replace(microsecond=0) <= pred < at):
             raise ValueError("赛前时点不符")
-        if r["模型版本"] != VERSION or r["赛果模型版本"] != VERSION or int(r["欧赔家数"]) < 5:
+        if r["模型版本"] != expected_version(day) or r["赛果模型版本"] != expected_version(day) or int(r["欧赔家数"]) < 5:
             raise ValueError("模型版本或欧赔家数不符")
+        if expected_version(day) == VERSION:
+            if (r.get("冷门风险模型") != "33" or r.get("平局风险模型") != "31.3"
+                    or r.get("冷门风险") not in ("是","否","不适用") or r.get("平局风险") not in ("是","否")
+                    or not 0 <= float(r["31.3平局概率"].rstrip("%")) <= 100):
+                raise ValueError("风险模型或提示缺失")
+            if r["冷门风险"] != "不适用" and (r.get("冷门方向") not in ("主胜","客胜")
+                    or not 0 <= float(r["33冷门概率"].rstrip("%")) <= 100):
+                raise ValueError("冷门方向或概率异常")
         if r["首选"] not in ("主胜", "平局", "客胜") or r["次选"] == r["首选"]:
             raise ValueError("首选或次选异常")
         chances = [float(r[k].removesuffix("%")) for k in ("主胜", "平局", "客胜")]
@@ -106,23 +120,34 @@ def prepare(day, folder, total, source, notes=()):
         files["empty.txt"] = "本次没有符合至少五家有效欧赔条件的未开赛场次。\n"
     if any(re.search(r"/Users/|file://|github_pat_|gh[pousr]_[A-Za-z0-9]{20}|-----BEGIN .*PRIVATE KEY", s) for s in files.values()):
         raise ValueError("报告中发现本机信息或疑似凭据，停止上传")
+    model = expected_version(day)
     dual = sum(bool(r["次选"]) for r in rows)
-    status = {"date": str(day), "model": VERSION, "source": source, "matches": total,
+    status = {"date": str(day), "model": model, "source": source, "matches": total,
               "double": dual, "created": datetime.now(ZONE).isoformat(timespec="seconds")}
-    files["status.json"] = json.dumps(status, ensure_ascii=False, indent=2) + "\n"
     lines = [f"# 球探胜平负 · {source} · {day}", "",
-             f"北京时间 {day} 12:00 至 {end} 12:00 前。模型 {VERSION}，有效欧赔至少 5 家。",
+             f"北京时间 {day} 12:00 至 {end} 12:00 前。模型 {model}，有效欧赔至少 5 家。",
              "", f"**{total} 场**，单选 {total-dual} 场，双选 {dual} 场。首选由模型决定，概率为原始输出。", ""]
+    if model == VERSION:
+        status.update(upset_model="33", draw_model="31.3", opportunity_model="15.2")
+        lines += [f"**33 冷门风险 {sum(r['冷门风险']=='是' for r in rows)} 场，31.3 平局风险 {sum(r['平局风险']=='是' for r in rows)} 场。** "
+                  "两项可同时提示，不改变首选、次选。模拟方向沿用 15.2。", ""]
+    files["status.json"] = json.dumps(status, ensure_ascii=False, indent=2) + "\n"
     for note in notes:
         lines.extend([safe(note), ""])
     if source != "本机 ORCA":
         lines.extend(["本次仅覆盖运行时还未开球的比赛。未在午间采集的报价无法用于午间机会模拟。", ""])
     if rows:
-        lines.extend(["|北京时间|赛事|主队|客队|首选|次选|主胜|平局|客胜|欧赔家数|模拟方向|",
-                      "|---|---|---|---|---|---|---:|---:|---:|---:|---|"])
+        columns = ["北京时间","赛事","主队","客队","首选","次选"]
+        if model == VERSION:
+            columns += ["33 冷门风险","31.3 平局风险"]
+        columns += ["主胜","平局","客胜","欧赔家数","模拟方向"]
+        lines.extend(["|"+"|".join(columns)+"|", "|"+"---|"*len(columns)])
         for r in rows:
             fields = [r["开赛时间(北京)"][5:], r["赛事"], r["主队"], r["客队"], r["首选"],
                       r["次选"] or "—", r["主胜"], r["平局"], r["客胜"], r["欧赔家数"], r["模拟方向"] or "—"]
+            if model == VERSION:
+                cold = r["冷门方向"]+" "+r["33冷门概率"] if r["冷门风险"]=="是" else ("不适用" if r["冷门风险"]=="不适用" else "—")
+                fields[6:6] = [cold, r["31.3平局概率"] if r["平局风险"]=="是" else "—"]
             lines.append("|" + "|".join(map(safe, fields)) + "|")
     else:
         lines.append(files["empty.txt"])
@@ -153,7 +178,7 @@ def publish(day, files, trial=False):
             saved = tree(tree(new)[key])
             if any(saved.get(k) != blob_id(v) for k,v in files.items()):
                 raise RuntimeError("远端内容与待归档文件不符")
-            c = api("/git/commits", "POST", {"message": "球探 15.2 " + key, "parents":[head], "tree":new})
+            c = api("/git/commits", "POST", {"message": "球探 " + VERSION + " " + key, "parents":[head], "tree":new})
             updated = api("/git/refs/heads/reports", "PATCH", {"sha": c["sha"], "force":False})
             if updated["object"]["sha"] != c["sha"]:
                 raise RuntimeError("远端更新未确认")

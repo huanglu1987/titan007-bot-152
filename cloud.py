@@ -1,4 +1,4 @@
-"""仅在本机未成功归档时运行 15.2 午报，试跑不登记正式日期。"""
+"""仅在本机未成功归档时运行 29.3 午报，试跑不登记正式日期。"""
 import os
 import sys
 from contextlib import redirect_stdout
@@ -14,13 +14,14 @@ sys.path.insert(0, str(ROOT / "outputs/球探胜平负"))
 from 定时午报 import noon
 import predict as p
 import bot152
+import bot293
 
 
 def generate(day, trial):
     start, end = noon.window(day)
     if not start <= p.now() < end or day != archive.today():
         raise RuntimeError("不在当前午报补跑时段")
-    if bot152.VERSION != archive.VERSION or p.MIN_EU != 5:
+    if bot293.VERSION != archive.VERSION or p.MIN_EU != 5:
         raise RuntimeError("预测入口版本或欧赔门槛已变化")
     bot152.engine().params()
     with TemporaryDirectory() as tmp:

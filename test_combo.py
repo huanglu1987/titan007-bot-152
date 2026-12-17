@@ -1,0 +1,74 @@
+"""Offline cutover contract. No network, credentials, report publication or bot messages."""
+from contextlib import redirect_stdout
+import csv
+from datetime import datetime
+from io import StringIO
+import json
+from pathlib import Path
+import tempfile
+from unittest.mock import patch
+import unittest
+import archive
+from cloud import noon,p,bot293
+import predict152
+
+NOW = datetime(2026,12,17,11,40)
+PRICES = [(1.70,3.6,4.9),(2.30,3.0,3.1),(2.52,2.85,2.85),
+          (2.65,3.10,2.48),(1.33,5.2,8.5),(2.7,3.1,2.7),(2.05,3.1,3.75)]
+
+def fill(rows,refresh):
+    for i,r in enumerate(rows):
+        price = [*PRICES[i],"2026-12-17 08:00"]
+        eu = dict.fromkeys(list(p.EU)[:4+i],price)
+        r.update(eu=eu,ou={},ah={},notes=[],eu_fetched="2026-12-17T11:35:00+08:00",
+                 pre=dict.fromkeys(eu,[*PRICES[i],"2026-12-17 11:20"]))
+
+class Combo(unittest.TestCase):
+    def test_independent(self):
+        self.assertEqual(bot293.risks(0,2,1),("是","是"))
+        self.assertEqual(bot293.risks(2,0,0),("是","否"))
+        self.assertEqual(bot293.risks(0,1,1),("否","是"))
+        for ambiguous in (-1,1):
+            self.assertEqual(bot293.risks(ambiguous,0,1),("不适用","是"))
+
+    def test_prediction_and_exports(self):
+        fixtures=[dict(sid=i+10,page="2026-12-17",lg="test",league="模拟",at="2026-12-17 20:00",home="甲",away="乙",neutral=0,major=0)
+                  for i in range(len(PRICES))]
+        day=NOW.date()
+        start,end=noon.window(day)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(p,"now",return_value=NOW), \
+             patch.object(p,"history_at",return_value=([],[])),patch.object(p,"fill_prices",fill), \
+             patch.object(p.bot11,"activity",return_value=({},[])),patch.object(p,"CACHE",Path(tmp)), \
+             patch.object(p,"RESULTS",Path(tmp)):
+            rows,_,tm=predict152.forecast(fixtures,backend=bot293)
+            self.assertEqual([len(r['eu']) for r in rows],[5,6,7,8,9,10])
+            self.assertTrue(all(r['model_version']=='29.3' and r['outcome_version']=='29.3' for r in rows))
+            self.assertEqual(rows[-2]['cold33'],'不适用')
+            for r in rows:
+                r['forecast_at']=tm.isoformat(sep=' ')
+            original=[(r['pick'],r['second'],r['cold33'],r['draw313']) for r in rows]
+            self.assertEqual([(v[0],v[2],v[3]) for v in original],[
+                ('平局','否','是'),('平局','否','是'),('客胜','是','否'),
+                ('主胜','否','否'),('平局','不适用','否'),('主胜','否','是')])
+            d=bot293.inputs(rows,[r['_x14'] for r in rows])
+            self.assertEqual(d['age'][0,0],40)
+            r=rows[0]
+            r['pre'][next(iter(r['eu']))]=[1.7,3.6,4.9,"2026-12-17 11:37"]
+            self.assertEqual(bot293.inputs(rows,[r['_x14'] for r in rows])['age'][0,0],0)
+            with redirect_stdout(StringIO()),patch.object(p,"now",return_value=start):
+                noon.publish(rows,start,end,[],{},[])
+            self.assertEqual(original,[(r['pick'],r['second'],r['cold33'],r['draw313']) for r in rows])
+            files=archive.prepare(day,Path(tmp)/'每日午报',len(rows),'云端试跑')
+            status=json.loads(files['status.json'])
+            self.assertEqual((status['model'],status['upset_model'],status['draw_model']),('29.3','33','31.3'))
+            for phrase in ['33 冷门风险','31.3 平局风险']:
+                self.assertIn(phrase,files['README.md'])
+                self.assertIn(phrase,files['matches.html'])
+            csvrows=list(csv.DictReader(StringIO(files['matches.csv'].lstrip('\ufeff'))))
+            self.assertEqual(original,[(r['首选'],r['次选'],r['冷门风险'],r['平局风险']) for r in csvrows])
+            bad=files['matches.csv'].replace('冷门风险模型','失效')
+            with self.assertRaises(ValueError):archive.validate(day,bad,files['matches.html'],len(rows))
+            print('29.3 / 33 / 31.3',original)
+
+if __name__=='__main__':
+    unittest.main()

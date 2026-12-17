@@ -5,6 +5,7 @@ from html import escape
 
 import bot14
 import bot152
+import bot293
 from model import LABELS
 from titan import AS_URL, ASIAN, BASE, EU
 from band_view import columns as band_columns
@@ -204,6 +205,18 @@ def card(i, r, band):
         if r["market_probs"]
         else "无欧赔 · 无法对照"
     )
+    if r.get("model_version") == bot293.VERSION:
+        flags = bot293.risk_text(r)
+        if r["cold33"] == "是":
+            tags.append("cold33")
+        if r["draw313"] == "是":
+            tags.append("draw313")
+        if flags:
+            hint += "<br><em>" + escape(flags) + "</em>"
+        if r["prior19"] != r["first293"]:
+            hint += f"<br>反向复核 {LABELS[r['prior19']]} → {pick}"
+        if pick != r["raw_pick"] and pick != "平局":
+            hint += f"<br>概率最高为{r['raw_pick']}"
     if r.get("model_version") == bot152.VERSION:
         hint += "<br>" + escape(r["basis152"])
         if r["reviewed152"]:
@@ -289,6 +302,13 @@ def export_html(path, rows, header, generated, issues):
         model_info = bot152.INFO + bot152.RULE + "折后分数空缺表示缺少合格报价或未通过核价、限价。"
         opportunity_filters = ('<option value="candidate">模拟候选</option><option value="valued">机会可计价</option>'
                                '<option value="reviewed">临场已复核</option><option value="revised">临场改选</option>')
+    if rows[0].get("model_version") == bot293.VERSION:
+        timing = "首选权重锁定于"
+        model_note = f"{escape(bot293.summary(rows))}</p><p>{escape(bot14.summary(rows))}15.2 模拟机会单列，未证实稳定盈利。"
+        draw_info = bot293.DRAW_INFO
+        model_info = bot293.INFO + bot293.RULE
+        opportunity_filters = ('<option value="cold33">33 冷门风险</option><option value="draw313">31.3 平局风险</option>'
+                               '<option value="candidate">模拟候选</option><option value="valued">机会可计价</option>')
     dual = sum(bool(r["second"]) for r in rows)
     different = sum(r["notice"] == "首选不同" for r in rows)
     excluded = sum(r["comparison"] == "低赔未入选" for r in rows)

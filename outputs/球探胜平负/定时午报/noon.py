@@ -14,6 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import predict as p
 import bot152
+import bot293
 import predict152 as official
 from report import export_html
 
@@ -61,7 +62,7 @@ def refresh_prices(start, end):
         return
     saved = p.cache_get(p.CACHE / "noon" / f"{start.date()}.json", 86400) or {}
     rows = [r for r in saved.get("rows", []) if valid(r, start, end)
-            and r.get("model_version") == bot152.VERSION and p.enough_euro(r)
+            and r.get("model_version") == bot293.VERSION and p.enough_euro(r)
             and r["at"] > stamp(start) and "281" in r["eu"]]
     path = price_path(start)
     snapshots = p.cache_get(path, 600) or {}
@@ -111,7 +112,7 @@ def collect(start, end, preparing):
             if sid in live and identity(r) == identity(live[sid]):
                 omitted[sid] = omission(r)
             continue
-        if r.get("model_version") != bot152.VERSION or r.get("outcome_version") != bot152.VERSION:
+        if r.get("model_version") != bot293.VERSION or r.get("outcome_version") != bot293.VERSION:
             continue
         omitted.pop(sid, None)
         if sid in live:
@@ -151,7 +152,7 @@ def collect(start, end, preparing):
             continue
         if preparing and p.now() >= start:
             break
-        out, notes, tm = official.forecast(group, noon=True)
+        out, notes, tm = official.forecast(group, noon=True, backend=bot293)
         for r in group:
             if p.below_threshold(r):
                 omitted[r["sid"]] = omission(r)
@@ -188,8 +189,12 @@ def collect(start, end, preparing):
 
 def publish(rows, start, end, issues, exclude, missed):
     rows = [r for r in rows if p.enough_euro(r)]
+    # Only archived batches before cutover can be replayed with the legacy exporter.
+    backend = bot152 if start.date().isoformat() < "2026-12-17" else bot293
+    if any(r.get("model_version") != backend.VERSION or r.get("outcome_version") != backend.VERSION for r in rows):
+        raise ValueError("午报赛果模型不符，拒绝混用旧缓存")
     snapshots = p.cache_get(price_path(start), 86400) or {}
-    issues = [*issues, *bot152.assess(rows, noon=snapshots)]
+    issues = [*issues, *backend.assess(rows, noon=snapshots)]
     title = f"北京时间 {stamp(start)} 至 {stamp(end)} 前"
     print(title)
     for item in issues:
@@ -203,11 +208,11 @@ def publish(rows, start, end, issues, exclude, missed):
         print(f"球探当前返回的赛程中没有符合条件的常规足球比赛可预测（需至少 {p.MIN_EU} 家有效欧赔）。")
         return
     if len({r["sid"] for r in rows}) != len(rows) or not all(
-        valid(r, start, end) and r.get("model_version") == bot152.VERSION for r in rows
+        valid(r, start, end) and r.get("model_version") == backend.VERSION for r in rows
     ):
         raise ValueError("比赛编号或开球时间异常，未发布")
     policy = json.loads((p.DIR / "model.json").read_text())["policy"]
-    bot152.annotate(rows, policy)
+    backend.annotate(rows, policy)
     time = p.now()
     dest = p.RESULTS / "每日午报"
     dest.mkdir(exist_ok=True, parents=True)
@@ -219,7 +224,7 @@ def publish(rows, start, end, issues, exclude, missed):
         )
     # 每场记录真实生成时间，避免把正午的汇总时间当成开赛前的预测时间。
     temp = base.with_suffix(".partial.csv")
-    official.export_csv(temp, rows, time)
+    official.export_csv(temp, rows, time, backend=backend)
     with temp.open(encoding="utf-8-sig", newline="") as file:
         content = list(csv.DictReader(file))
     if len(content) != len(rows):
@@ -262,7 +267,7 @@ def publish(rows, start, end, issues, exclude, missed):
         ),
     )
     print(p.market_counts(rows))
-    official.draw_summary(rows)
+    official.draw_summary(rows, backend=backend)
     flags = Counter(r["comparison"] for r in rows)
     print(
         f"双盘齐全的比赛中，首选与低赔不同 {sum(r['notice'] == '首选不同' for r in rows)} 场，"
@@ -292,7 +297,7 @@ def main():
         return
     rows, notes, excluded, missed = collect(start, end, preparing)
     if preparing:
-        print(f"{stamp(start)} 至 {stamp(end)} 前，已保存 {len(rows)} 场赛前预测，模型 {bot152.VERSION}。")
+        print(f"{stamp(start)} 至 {stamp(end)} 前，已保存 {len(rows)} 场赛前预测，模型 {bot293.VERSION}。")
         if notes:
             print("。".join(notes))
     else:

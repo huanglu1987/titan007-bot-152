@@ -17,7 +17,7 @@ import bot152
 import predict as p
 
 
-def forecast(rows, reference=None, refresh=False, *, noon=False):
+def forecast(rows, reference=None, refresh=False, *, noon=False, backend=bot152):
     spec = json.loads((p.DIR / "model.json").read_text())
     reference = reference or p.now()
     near = [r for r in rows if not noon and 600 <= (datetime.fromisoformat(r["at"]) - reference).total_seconds() <= 1200]
@@ -33,7 +33,7 @@ def forecast(rows, reference=None, refresh=False, *, noon=False):
     if not rows:
         return [], issues, p.now()
     x = bot12.matrix(hist, rows)
-    prob = bot152.outcomes(rows, x, noon=noon)
+    prob = backend.outcomes(rows, x, noon=noon)
     features = p.history_features(hist, rows)
     _, form, independent = p.infer(spec, rows, features, p.context_features(hist, rows))
     near_ids = {r["sid"] for r in near}
@@ -52,8 +52,8 @@ def forecast(rows, reference=None, refresh=False, *, noon=False):
     # 仅在当前批次所有选择完成且仍未开赛时返回。正午汇总统一重算机会额度。
     while rows:
         if not noon:
-            notices = bot152.assess(rows, money)
-        bot152.annotate(rows, spec["policy"])
+            notices = backend.assess(rows, money)
+        backend.annotate(rows, spec["policy"])
         generated = p.now()
         keep = [r for r in rows if r["at"] > generated.strftime(p.FMT)]
         if len(keep) == len(rows):
@@ -62,8 +62,8 @@ def forecast(rows, reference=None, refresh=False, *, noon=False):
     return [], issues, p.now()
 
 
-def export_csv(path, rows, generated):
-    if any(r["model_version"] != bot152.VERSION for r in rows):
+def export_csv(path, rows, generated, *, backend=bot152):
+    if any(r["model_version"] != backend.VERSION for r in rows):
         raise ValueError("不能合并不同版本的结果")
     with TemporaryDirectory() as tmp:
         raw = Path(tmp) / "市场.csv"
@@ -72,26 +72,30 @@ def export_csv(path, rows, generated):
             reader = csv.reader(src)
             writer = csv.writer(dst)
             header = next(reader)
-            writer.writerow(header + bot152.COLUMNS)
+            writer.writerow(header + backend.COLUMNS)
             for values, row in zip(reader, rows, strict=True):
                 if int(values[header.index("比赛ID")]) != row["sid"]:
                     raise ValueError("导出编号不一致")
-                ext = bot152.columns(row)
-                if len(ext) != len(bot152.COLUMNS):
-                    raise ValueError("15.2 导出字段不一致")
+                ext = backend.columns(row)
+                if len(ext) != len(backend.COLUMNS):
+                    raise ValueError("模型导出字段不一致")
                 writer.writerow(values + [p.csv_safe(v) for v in ext])
 
 
-def draw_summary(rows):
+def draw_summary(rows, *, backend=bot152):
     first = sum(r["pick"] == "平局" for r in rows)
     second = sum(r["second"] == "平局" for r in rows)
     moved = sum(r["draw_note"] == "平局优先" for r in rows)
     print(f"首选平局 {first} 场（其中平局优先 {moved} 场），次选平局 {second} 场，合计含平局 {first+second} 场。")
-    print(bot152.INFO, bot152.DRAW_INFO)
-    print(bot152.summary(rows))
+    print(backend.INFO, backend.DRAW_INFO)
+    print(backend.summary(rows))
     print(bot14.summary(rows), "午间限额观察，临场交叉复核。仅作模拟，未验证稳定盈利。")
     for r in rows:
-        if r["reviewed152"]:
+        if backend.VERSION == "29.3":
+            flags = backend.risk_text(r)
+            if flags:
+                print(r["at"], r["home"], r["away"], "首选", r["pick"], flags)
+        elif r["reviewed152"]:
             print(r["at"],r["home"],r["away"],"临场变价复核",p.LABELS[r["initial152"]],"→",r["pick"])
         if r["opportunity"]["direction"]:
             print(r["at"],r["home"],r["away"],"首选",r["pick"],bot14.describe(r),
@@ -99,7 +103,7 @@ def draw_summary(rows):
     print(bot11.summary(rows))
 
 
-def main(query, league="", refresh=False):
+def main(query, league="", refresh=False, *, backend=bot152):
     start, stop = p.parse_query(query)
     header = (
         "北京时间 "
@@ -125,7 +129,7 @@ def main(query, league="", refresh=False):
             f"已查到 {len(rows)} 场，正在读取球探初盘。仅预测至少有 {p.MIN_EU} 家有效欧赔的场次。",
             flush=True,
         )
-    out, history_issues, generated = forecast(rows, refresh=refresh)
+    out, history_issues, generated = forecast(rows, refresh=refresh, backend=backend)
     for item in history_issues:
         print("注意，" + item)
     omitted = [r for r in rows if p.below_threshold(r)]
@@ -145,7 +149,7 @@ def main(query, league="", refresh=False):
         name += "-" + re.sub(r"[^\w.-]", "_", league)[:30]
     name += f"_{generated:%Y%m%d-%H%M%S}"
     file = p.RESULTS / (name + ".csv")
-    export_csv(file, out, generated)
+    export_csv(file, out, generated, backend=backend)
     from report import export_html
 
     report_file = file.with_suffix(".html")
@@ -165,7 +169,7 @@ def main(query, league="", refresh=False):
     print(
         "仅次选栏有结果时才是双选。最低初赔项为各公司初赔算术平均最低的一项，战绩分歧只作提示。"
     )
-    draw_summary(out)
+    draw_summary(out, backend=backend)
     print("常规时间含补时。欧/亚为可用初盘公司数。")
     print(p.market_counts(out))
     if any("未取到" in s for r in out for s in r["notes"]):
@@ -180,7 +184,7 @@ def main(query, league="", refresh=False):
     return 0
 
 
-if __name__ == "__main__":
+def cli(backend):
     parser = argparse.ArgumentParser(description=p.HELP)
     parser.add_argument("query", nargs="+")
     parser.add_argument("--league", default="")
@@ -201,10 +205,14 @@ if __name__ == "__main__":
                 query, league = query.rsplit(None, 1)
             else:
                 raise
-        sys.exit(main(query, league, args.refresh))
+        sys.exit(main(query, league, args.refresh, backend=backend))
     except (ValueError, OverflowError) as e:
         print("未生成预测。" + str(e))
         sys.exit(2)
     except (FileNotFoundError, PermissionError) as e:
         print("无法读取模型或保存文件，请核对安装目录。" + str(e))
         sys.exit(1)
+
+
+if __name__ == "__main__":
+    cli(bot152)
