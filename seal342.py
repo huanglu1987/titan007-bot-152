@@ -27,7 +27,7 @@ def read(ref,name):
 
 def filtered(rows):
     for v in rows:
-        if not m.exclude({'赛事':v['league'],'主队':v['home'],'客队':v['away']}):
+        if m.allowed(v):
             yield [v[k] for k in m.KEYS]
 
 def packday(day,raw,history,clock):
@@ -74,7 +74,7 @@ def publish():
     for j in range((day-start).days):
         d=start+timedelta(days=j)
         key=str(d)
-        if key not in prior:
+        if key not in prior or (day.isoformat()=='2026-12-18' and key<='2026-12-16'):
             prior[key]=list(filtered(titan.calendar(d,True)))
         recent[key]=prior[key]
     def history():

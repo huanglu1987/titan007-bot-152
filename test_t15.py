@@ -17,10 +17,10 @@ class TestMonitor(unittest.TestCase):
         self.assertFalse(t.plan(rows,at+1400*t.M,260*t.M)[1])
 
     def test_review_scope(self):
-        g = dict(league='英青杯',home='甲U18',away='乙U18')
+        g = dict(lg='36',opening=dict.fromkeys('12345'),league='英青杯',home='甲U18',away='乙U18')
         self.assertTrue(t.reviewable(g))
-        for league in ('英女超','国际友','意青联'):
-            self.assertFalse(t.reviewable(dict(g,league=league)))
+        self.assertFalse(t.reviewable(dict(g,lg='99999')))
+        self.assertFalse(t.reviewable(dict(g,opening=dict.fromkeys('1234'))))
 
     def test_consensus(self):
         a = {str(k):[1.8,3.6,4.5] for k in range(5)}

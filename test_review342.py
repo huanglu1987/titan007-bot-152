@@ -6,7 +6,7 @@ DAY='2026-12-18'
 T=m.bj(DAY+' 21:40')
 NOW=T+m.timedelta(minutes=10)
 GAME=dict(zip(m.FIELDS,['123',DAY+' 22:30','甲','主队甲','客队乙']))
-GAME.update({'预测时间(北京)':DAY+' 11:50','首选':'主胜'})
+GAME.update({'赛事编号':'36','预测时间(北京)':DAY+' 11:50','首选':'主胜'})
 DATA=dict(asof=T.isoformat(),fixtures=[[GAME[k] for k in m.FIELDS]],scores=[
     [n,f'2026-11-{n//2+1:02} 16:00','甲','主队甲','客队乙',0,2] for n in range(40)])
 PACK=dict(day=DAY,sealed=T.isoformat(),data=DATA,digest=m.digest(m.blind(DATA)))
@@ -38,9 +38,9 @@ class Checks(unittest.TestCase):
                    dict(EV,fact=EV['fact'].replace('新闻','战绩')),dict(EV,urls=[]),
                    dict(EV,fact=EV['fact'].replace('press','club'),urls=['https://club.example/info','https://club.example/away'])]:
             with self.assertRaises(ValueError):m.check(PACK,{'123':GAME},'night',ev,NOW)
-        for label in ['意青联','英女超','国际友谊']:
+        for label in ['','99999','unknown']:
             with self.assertRaises(ValueError):
-                m.check(PACK,{'123':dict(GAME,赛事=label)},'night',EV,NOW)
+                m.check(PACK,{'123':dict(GAME,赛事编号=label)},'night',EV,NOW)
         self.assertFalse(m.exclude(dict(GAME,赛事='英U21')))
         self.assertFalse(m.window(DAY,'night',GAME,m.bj(DAY+' 22:28')))
         self.assertFalse(m.window(DAY,'night',GAME,m.bj(DAY+' 20:59')))

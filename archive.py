@@ -74,6 +74,7 @@ def safe(s):
 
 
 def validate(day, table, page, expected):
+    from t15_scope import LEAGUES
     records = list(csv.DictReader(io.StringIO(table.lstrip("\ufeff"))))
     if not records or len(records) != expected or len(records) != page.count("<details "):
         raise ValueError("HTML、CSV 与记录场次不一致")
@@ -81,6 +82,8 @@ def validate(day, table, page, expected):
         raise ValueError("重复比赛")
     start = datetime.combine(day, datetime.min.time()).replace(hour=12)
     for r in records:
+        if day >= date(2026,12,18) and r.get("赛事编号") not in LEAGUES:
+            raise ValueError("不在赛事白名单")
         at = datetime.fromisoformat(r["开赛时间(北京)"])
         pred = datetime.fromisoformat(r["预测时间(北京)"])
         price = datetime.fromisoformat(r["欧赔采集时间"]).astimezone(ZONE).replace(tzinfo=None)

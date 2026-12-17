@@ -15,9 +15,13 @@ import bot12
 import bot14
 import bot152
 import predict as p
+from league188 import allowed
 
 
 def forecast(rows, reference=None, refresh=False, *, noon=False, backend=bot152):
+    rows = [r for r in rows if allowed(r)]
+    if not rows:
+        return [], [], p.now()
     spec = json.loads((p.DIR / "model.json").read_text())
     reference = reference or p.now()
     near = [r for r in rows if not noon and 600 <= (datetime.fromisoformat(r["at"]) - reference).total_seconds() <= 1200]
@@ -72,14 +76,14 @@ def export_csv(path, rows, generated, *, backend=bot152):
             reader = csv.reader(src)
             writer = csv.writer(dst)
             header = next(reader)
-            writer.writerow(header + backend.COLUMNS)
+            writer.writerow(header + backend.COLUMNS + ["赛事编号"])
             for values, row in zip(reader, rows, strict=True):
                 if int(values[header.index("比赛ID")]) != row["sid"]:
                     raise ValueError("导出编号不一致")
                 ext = backend.columns(row)
                 if len(ext) != len(backend.COLUMNS):
                     raise ValueError("模型导出字段不一致")
-                writer.writerow(values + [p.csv_safe(v) for v in ext])
+                writer.writerow(values + [p.csv_safe(v) for v in ext] + [str(row["lg"])])
 
 
 def draw_summary(rows, *, backend=bot152):
@@ -112,7 +116,8 @@ def main(query, league="", refresh=False, *, backend=bot152):
         + (" · " + league if league else "")
     )
     rows, issues, excluded = p.fixtures(start, stop, league, refresh)
-    print(header, flush=True)
+    rows = [r for r in rows if allowed(r)]
+    print(header, "· 188项赛事白名单，至少5家有效欧赔", flush=True)
     for item in issues:
         print("注意，" + item)
     if excluded:

@@ -27,7 +27,7 @@ VERSION = 't15.1'
 
 
 def reviewable(v):
-    return not t15_scope.exclude({'赛事':v['league'],'主队':v['home'],'客队':v['away']})
+    return t15_scope.in_scope(v) and len(v.get('opening',{})) >= 5
 
 
 def now():
@@ -61,6 +61,9 @@ def schedule(day):
                 or not bj(day+' 12:00') <= bj(at) < bj(day+' 12:00')+timedelta(days=1)
                 or not stop <= bj(r['预测时间(北京)']) < min(now(), bj(at))):
             continue
+        lg = t15_scope.TRANSITION.get(sid) if day=='2026-12-17' else r.get('赛事编号')
+        if lg not in t15_scope.LEAGUES:
+            continue
         opening = {}
         for code, name in titan.EU.items():
             stamp = r.get(name+'·最早明细时间')
@@ -69,7 +72,7 @@ def schedule(day):
                 if valid(q):
                     opening[code] = q
         if len(opening) >= 5:
-            rows[sid] = dict(sid=int(sid), at=at, league=r['赛事'], home=r['主队'], away=r['客队'],
+            rows[sid] = dict(sid=int(sid), at=at, lg=lg, league=r['赛事'], home=r['主队'], away=r['客队'],
                              pick=r['首选'], opening=opening, report=obj['sha'], day=day)
     return rows
 
@@ -210,7 +213,7 @@ def publish(day, batch):
         if not updates:
             return
         old.update(updates)
-        alerts = [{k:v[k] for k in ('sid','key','at','league','home','away','pick','flags','seen')}
+        alerts = [dict(lg=v.get('lg') or t15_scope.TRANSITION.get(str(v['sid'])), books=len(v['opening']), **{k:v[k] for k in ('sid','key','at','league','home','away','pick','flags','seen')})
                   for v in old.values() if v['flags'] and bj(v['at'])>now() and reviewable(v)]
         files = {day+'.json':encode(old), 'alerts.json':encode(alerts)}
         tree = [dict(path=k, mode='100644', type='blob', content=v) for k,v in files.items()]

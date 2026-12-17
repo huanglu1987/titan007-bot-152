@@ -32,7 +32,7 @@ class Combo(unittest.TestCase):
             self.assertEqual(bot293.risks(ambiguous,0,1),("不适用","是"))
 
     def test_prediction_and_exports(self):
-        fixtures=[dict(sid=i+10,page="2026-12-17",lg="test",league="模拟",at="2026-12-17 20:00",home="甲",away="乙",neutral=0,major=0)
+        fixtures=[dict(sid=i+10,page="2026-12-17",lg="36",league="模拟",at="2026-12-17 20:00",home="甲",away="乙",neutral=0,major=0)
                   for i in range(len(PRICES))]
         day=NOW.date()
         start,end=noon.window(day)
@@ -42,6 +42,7 @@ class Combo(unittest.TestCase):
              patch.object(p,"history_at",return_value=([],[])),patch.object(p,"fill_prices",fill), \
              patch.object(p.bot11,"activity",return_value=({},[])),patch.object(p,"CACHE",Path(tmp)), \
              patch.object(p,"RESULTS",Path(tmp)):
+            self.assertEqual(predict152.forecast([dict(fixtures[0],lg="99999")],backend=bot293)[0],[])
             rows,_,tm=predict152.forecast(fixtures,backend=bot293)
             self.assertEqual([len(r['eu']) for r in rows],[5,6,7,8,9,10])
             self.assertTrue(all(r['model_version']=='29.3' and r['outcome_version']=='29.3' for r in rows))
@@ -67,6 +68,7 @@ class Combo(unittest.TestCase):
                 self.assertIn(phrase,files['README.md'])
                 self.assertIn(phrase,files['matches.html'])
             csvrows=list(csv.DictReader(StringIO(files['matches.csv'].lstrip('\ufeff'))))
+            self.assertEqual({r["赛事编号"] for r in csvrows},{"36"})
             self.assertEqual(original,[(r['首选'],r['次选'],r['冷门风险'],r['平局风险']) for r in csvrows])
             bad=files['matches.csv'].replace('冷门风险模型','失效')
             with self.assertRaises(ValueError):archive.validate(day,bad,files['matches.html'],len(rows))

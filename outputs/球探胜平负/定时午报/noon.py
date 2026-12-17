@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import predict as p
+from league188 import allowed
 import bot152
 import bot293
 import predict152 as official
@@ -39,7 +40,7 @@ def identity(r):
 
 def valid(r, start, end):
     return (
-        stamp(start) <= r["at"] < stamp(end)
+        (outcome_model(start) is bot152 or allowed(r)) and stamp(start) <= r["at"] < stamp(end)
         and r["forecast_at"][:16] < r["at"]
         and all(
             not r.get(k)
@@ -105,6 +106,7 @@ def collect(start, end, preparing):
         refresh=True,
         reference=start - timedelta(minutes=1),
     )
+    calendar = [r for r in calendar if allowed(r)]
     live = {r["sid"]: r for r in calendar}
     now = p.now()
     keep = {}
@@ -193,13 +195,15 @@ def collect(start, end, preparing):
 
 
 def publish(rows, start, end, issues, exclude, missed):
-    rows = [r for r in rows if p.enough_euro(r)]
+    rows = [r for r in rows if (outcome_model(start) is bot152 or allowed(r)) and p.enough_euro(r)]
     backend = outcome_model(start)
     if any(r.get("model_version") != backend.VERSION or r.get("outcome_version") != backend.VERSION for r in rows):
         raise ValueError("午报赛果模型不符，拒绝混用旧缓存")
     snapshots = p.cache_get(price_path(start), 86400) or {}
     issues = [*issues, *backend.assess(rows, noon=snapshots)]
     title = f"北京时间 {stamp(start)} 至 {stamp(end)} 前"
+    if backend is bot293:
+        title += " · 188项赛事白名单，至少5家有效欧赔"
     print(title)
     for item in issues:
         print("注意，" + item)
