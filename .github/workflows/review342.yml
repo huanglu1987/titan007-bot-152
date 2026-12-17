@@ -1,0 +1,36 @@
+name: 球探34.2独立盲判
+on:
+  workflow_run:
+    workflows: ['球探午报 · 本机优先']
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '11,35,55 4 * * *'
+    - cron: '11 5,12 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: seal-review342
+  cancel-in-progress: false
+jobs:
+  seal:
+    if: github.ref == 'refs/heads/main' && github.repository == 'huanglu1987/titan007-bot-152' && github.repository_id == '1497829434' && (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      TZ: Asia/Shanghai
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check httpx==0.28.1 lxml==5.4.0
+      - run: python -B -m unittest test_review342
+      - name: 校验本机或云端午报并封存整批摘要
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -B seal342.py
