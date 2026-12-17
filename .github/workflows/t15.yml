@@ -23,6 +23,7 @@ jobs:
             outputs/球探胜平负/titan.py
             archive.py
             t15.py
+            t15_scope.py
             test_t15.py
           sparse-checkout-cone-mode: false
       - run: |

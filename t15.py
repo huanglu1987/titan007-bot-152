@@ -14,6 +14,7 @@ from pathlib import Path
 from statistics import median
 
 import archive
+import t15_scope
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'outputs/球探胜平负'))
 import titan
 
@@ -21,6 +22,10 @@ PICKS = ('主胜', '平局', '客胜')
 M = timedelta(minutes=1)
 BRANCH = 't15'
 VERSION = 't15.1'
+
+
+def reviewable(v):
+    return not t15_scope.exclude({'赛事':v['league'],'主队':v['home'],'客队':v['away']})
 
 
 def now():
@@ -204,7 +209,7 @@ def publish(day, batch):
             return
         old.update(updates)
         alerts = [{k:v[k] for k in ('sid','key','at','league','home','away','pick','flags','seen')}
-                  for v in old.values() if v['flags'] and bj(v['at'])>now()]
+                  for v in old.values() if v['flags'] and bj(v['at'])>now() and reviewable(v)]
         files = {day+'.json':encode(old), 'alerts.json':encode(alerts)}
         tree = [dict(path=k, mode='100644', type='blob', content=v) for k,v in files.items()]
         root = archive.api('/git/trees','POST',dict(base_tree=base, tree=tree))['sha']
