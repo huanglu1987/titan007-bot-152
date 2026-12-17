@@ -37,5 +37,17 @@ class TestMonitor(unittest.TestCase):
                                     'b':{'at':t.now().strftime('%Y-%m-%d %H:%M')}})
             write.assert_not_called()
 
+    def test_last_minutes(self):
+        at = t.bj('2026-12-17 18:00')
+        initial = {k:[2.0,3.4,3.6] for k in '12345'}
+        first = dict(at='2026-12-17 18:00', seen=(at-16*t.M).isoformat(), flags=[],
+                     fresh={k:[1.9,3.6,4] for k in initial})
+        self.assertTrue(t.can_extend(first,at-8*t.M))
+        self.assertFalse(t.can_extend(dict(first,flags=['alert']),at-8*t.M))
+        self.assertFalse(t.can_extend(dict(first,first={}),at-8*t.M))
+        self.assertFalse(t.can_extend(first,at-4*t.M))
+        self.assertFalse(t.detect(initial,initial,{},'主胜'))
+        self.assertIn('首轮临场',[f['base'] for f in t.detect(initial,initial,{},'主胜',first)])
+
 if __name__ == '__main__':
     unittest.main()

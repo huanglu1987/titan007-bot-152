@@ -112,10 +112,13 @@ def parse(raw, r, seen):
     return fresh, prior
 
 
-def detect(opening, fresh, prior, pick):
+def detect(opening, fresh, prior, pick, first=None):
     flags = []
     i = PICKS.index(pick)
-    for label, base, threshold in [('初盘', opening, 5.0), ('开赛前30分钟', prior, 2.5)]:
+    comparisons = [('初盘', opening, 5.0), ('开赛前30分钟', prior, 2.5)]
+    if first:
+        comparisons.append(('首轮临场', {k:q[:3] for k,q in first['fresh'].items()}, 2.5))
+    for label, base, threshold in comparisons:
         keys = sorted(base.keys() & fresh.keys())
         if len(keys) < 3:
             continue
@@ -155,16 +158,24 @@ def fixtures(at, finished=False):
     return index
 
 
-def capture(r):
+def capture(r, first=None):
     raw = titan.get(titan.EU_URL.format(r['sid']), tries=2)
     seen = now()
     if not 5*M <= bj(r['at'])-seen <= 17*M:
         raise ValueError('超出临场窗口')
     fresh, prior = parse(raw, r, seen)
-    flags = detect(r['opening'], fresh, prior, r['pick'])
+    flags = detect(r['opening'], fresh, prior, r['pick'], first)
     key = hashlib.sha256(raw + seen.isoformat().encode()).hexdigest()[:10]
-    return dict(r, rule=VERSION, key=key, seen=seen.isoformat(), fresh=fresh, prior=prior,
-                flags=flags, status='异常' if flags else '正常' if len(fresh)>=3 else '新报价不足')
+    out = dict(r, rule=VERSION, key=key, seen=seen.isoformat(), fresh=fresh, prior=prior,
+               flags=flags, status='异常' if flags else '正常' if len(fresh)>=3 else '新报价不足')
+    if first:
+        out['first'] = first
+    return out
+
+
+def can_extend(first, clock):
+    return (not first['flags'] and 'first' not in first
+            and datetime.fromisoformat(first['seen'])+3*M <= clock <= bj(first['at'])-5*M)
 
 
 def encode(obj):
@@ -187,7 +198,8 @@ def state(day):
 def publish(day, batch):
     for attempt in range(3):
         head, base, old = state(day)
-        updates = {k:v for k,v in batch.items() if k not in old and bj(v['at']) > now()+3*M}
+        updates = {k:v for k,v in batch.items() if bj(v['at']) > now()+3*M and
+                   (k not in old or (old[k]==v.get('first') and can_extend(old[k],datetime.fromisoformat(v['seen']))))}
         if not updates:
             return
         old.update(updates)
@@ -229,22 +241,25 @@ def run(probe=False):
     groups = defaultdict(dict)
     for sid,r in rows.items():
         at = bj(r['at'])
-        if 5*M <= at-start <= 42*M:
-            groups[at][sid] = r
+        for lead in (16,8):
+            if 5*M <= at-start <= (lead+26)*M:
+                groups[(at-lead*M,at,lead)][sid] = r
     print('合格午报',len(rows),'临场时段',len(groups),flush=True)
-    def safe(r):
+    def safe(item):
+        r,first = item
         try:
-            return capture(r)
+            return capture(r,first)
         except (ValueError,OSError) as e:
             print('采集失败',r['sid'],str(e)[:80])
             return None
     failed = []
-    for at, games in sorted(groups.items()):
-        time.sleep(max(0,(at-16*M-now()).total_seconds()))
+    for (due,at,lead),games in sorted(groups.items()):
+        time.sleep(max(0,(due-now()).total_seconds()))
         if at-now()<5*M:
             continue
         old = state(day)[2]
-        todo = [r for sid,r in games.items() if sid not in old]
+        todo = [r for sid,r in games.items() if sid not in old or
+                (lead==8 and can_extend(old[sid],now()) and old[sid]['report']==r['report'])]
         if not todo:
             continue
         try:
@@ -256,7 +271,8 @@ def run(probe=False):
             identity(r,s) and not s.get('status') for s in live[r['sid']])]
         print('待采',len(todo),'赛程确认',len(confirmed),flush=True)
         with ThreadPoolExecutor(4) as pool:
-            batch = {str(v['sid']):v for v in pool.map(safe,confirmed) if v}
+            requests = [(r,old.get(str(r['sid']))) for r in confirmed]
+            batch = {str(v['sid']):v for v in pool.map(safe,requests) if v}
         if batch:
             publish(day,batch)
         if len(batch) < len(confirmed) or not confirmed:
