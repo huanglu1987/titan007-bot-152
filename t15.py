@@ -4,7 +4,9 @@ import csv
 import hashlib
 import io
 import json
+import os
 import re
+import subprocess
 import sys
 import time
 from collections import defaultdict
@@ -227,9 +229,28 @@ def publish(day, batch):
             time.sleep(2)
 
 
-def run(probe=False):
+def plan(rows,start,horizon):
+    groups = defaultdict(dict)
+    more = False
+    for sid,r in rows.items():
+        at = bj(r['at'])
+        if at-start < 5*M:
+            continue
+        for lead in (16,8):
+            due = at-lead*M
+            if due <= start+horizon:
+                groups[(due,at,lead)][sid] = r
+            else:
+                more = True
+    return groups,more
+
+
+def run(probe=False, window=False):
     start = now()
     day = str((start-timedelta(hours=12)).date())
+    if window and os.getenv('REPORT_KEY') and os.environ['REPORT_KEY']!=day:
+        print('午报日已变化，不串用上日任务')
+        return
     try:
         rows = schedule(day)
     except RuntimeError as err:
@@ -243,13 +264,12 @@ def run(probe=False):
             f,p = parse(titan.get(titan.EU_URL.format(r['sid'])), r, now())
             print('只读连通性验证',r['sid'],len(f),len(p))
         return
-    groups = defaultdict(dict)
-    for sid,r in rows.items():
-        at = bj(r['at'])
-        for lead in (16,8):
-            if 5*M <= at-start <= (lead+26)*M:
-                groups[(at-lead*M,at,lead)][sid] = r
-    print('合格午报',len(rows),'临场时段',len(groups),flush=True)
+    horizon = (260 if window else 26)*M
+    groups,more = plan(rows,start,horizon)
+    print('午报日',day,'合格午报',len(rows),'临场时段',len(groups),'还有后续',more,flush=True)
+    if window and more:
+        with open(os.environ['GITHUB_OUTPUT'],'a') as out:
+            print('next_day='+day,file=out)
     def safe(item):
         r,first = item
         try:
@@ -259,10 +279,16 @@ def run(probe=False):
             return None
     failed = []
     for (due,at,lead),games in sorted(groups.items()):
+        print('计划采集',due.isoformat(),len(games),'场',flush=True)
         time.sleep(max(0,(due-now()).total_seconds()))
         if at-now()<5*M:
             continue
-        old = state(day)[2]
+        try:
+            old = state(day)[2]
+        except (RuntimeError,subprocess.TimeoutExpired) as err:
+            print('读取封存异常',type(err).__name__)
+            failed.append(at.isoformat())
+            continue
         todo = [r for sid,r in games.items() if sid not in old or
                 (lead==8 and can_extend(old[sid],now()) and old[sid]['report']==r['report'])]
         if not todo:
@@ -279,13 +305,19 @@ def run(probe=False):
             requests = [(r,old.get(str(r['sid']))) for r in confirmed]
             batch = {str(v['sid']):v for v in pool.map(safe,requests) if v}
         if batch:
-            publish(day,batch)
+            try:
+                publish(day,batch)
+            except (RuntimeError,subprocess.TimeoutExpired,ValueError) as err:
+                print('封存异常',type(err).__name__)
+                failed.append(at.isoformat())
         if len(batch) < len(confirmed) or not confirmed:
             failed.append(at.isoformat())
+    if window and more:
+        time.sleep(max(0,(start+horizon-2*M-now()).total_seconds()))
     if failed:
         raise RuntimeError('临场数据缺口 '+str(failed))
 
 
 if __name__ == '__main__':
     archive.verify_repo(archive.api())
-    run('--probe' in sys.argv)
+    run('--probe' in sys.argv,'--window' in sys.argv)

@@ -1,0 +1,49 @@
+name: 临场分段采集
+on:
+  workflow_call:
+    inputs:
+      report_key:
+        type: string
+        default: ''
+      probe:
+        type: boolean
+        default: false
+    outputs:
+      next_day:
+        value: ${{ jobs.monitor.outputs.next_day }}
+permissions:
+  contents: write
+jobs:
+  monitor:
+    if: github.ref == 'refs/heads/main' && github.repository == 'huanglu1987/titan007-bot-152' && github.repository_id == '1497829434'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 285
+    outputs:
+      next_day: ${{ steps.collect.outputs.next_day }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            outputs/球探胜平负/titan.py
+            archive.py
+            t15.py
+            t15_scope.py
+            test_t15.py
+          sparse-checkout-cone-mode: false
+      - run: |
+          python3 -m venv .watch
+          .watch/bin/pip install --disable-pip-version-check httpx==0.28.1 lxml==5.4.0
+          .watch/bin/python -B test_t15.py
+      - name: 采集临场变价并封存
+        id: collect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT_KEY: ${{ inputs.report_key }}
+          PROBE: ${{ inputs.probe }}
+        run: |
+          if [ "$PROBE" = true ]; then
+            .watch/bin/python -Bu t15.py --probe
+          else
+            .watch/bin/python -Bu t15.py --window
+          fi

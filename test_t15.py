@@ -3,6 +3,19 @@ import t15 as t
 from unittest.mock import patch
 
 class TestMonitor(unittest.TestCase):
+    def test_day_windows(self):
+        at=t.bj('2026-12-17 12:00')
+        rows={str(i):{'at':(at+i*t.M).strftime('%Y-%m-%d %H:%M')} for i in (4,16,272,278,1439)}
+        groups,more=t.plan(rows,at,260*t.M)
+        self.assertTrue(more)
+        self.assertEqual([(k[2],list(g)) for k,g in groups.items()],
+                         [(16,['16']),(8,['16']),(16,['272'])])
+        for lead in (16,8):
+            for i in (16,272,278,1439):
+                self.assertTrue(any((at+(i-lead)*t.M,at+i*t.M,lead) in t.plan(rows,at+h*t.M,260*t.M)[0]
+                                    for h in range(0,1440,258)))
+        self.assertFalse(t.plan(rows,at+1400*t.M,260*t.M)[1])
+
     def test_review_scope(self):
         g = dict(league='英青杯',home='甲U18',away='乙U18')
         self.assertTrue(t.reviewable(g))
