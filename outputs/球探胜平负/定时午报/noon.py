@@ -19,6 +19,11 @@ import predict152 as official
 from report import export_html
 
 
+def outcome_model(start):
+    # The current ratings must never be applied to a pre-cutover archive.
+    return bot152 if start.date().isoformat() < "2026-12-17" else bot293
+
+
 def window(day):
     start = datetime(day.year, day.month, day.day, 12)
     return start, start + timedelta(days=1)
@@ -62,7 +67,7 @@ def refresh_prices(start, end):
         return
     saved = p.cache_get(p.CACHE / "noon" / f"{start.date()}.json", 86400) or {}
     rows = [r for r in saved.get("rows", []) if valid(r, start, end)
-            and r.get("model_version") == bot293.VERSION and p.enough_euro(r)
+            and r.get("model_version") == outcome_model(start).VERSION and p.enough_euro(r)
             and r["at"] > stamp(start) and "281" in r["eu"]]
     path = price_path(start)
     snapshots = p.cache_get(path, 600) or {}
@@ -112,7 +117,7 @@ def collect(start, end, preparing):
             if sid in live and identity(r) == identity(live[sid]):
                 omitted[sid] = omission(r)
             continue
-        if r.get("model_version") != bot293.VERSION or r.get("outcome_version") != bot293.VERSION:
+        if r.get("model_version") != outcome_model(start).VERSION or r.get("outcome_version") != outcome_model(start).VERSION:
             continue
         omitted.pop(sid, None)
         if sid in live:
@@ -152,7 +157,7 @@ def collect(start, end, preparing):
             continue
         if preparing and p.now() >= start:
             break
-        out, notes, tm = official.forecast(group, noon=True, backend=bot293)
+        out, notes, tm = official.forecast(group, noon=True, backend=outcome_model(start))
         for r in group:
             if p.below_threshold(r):
                 omitted[r["sid"]] = omission(r)
@@ -189,8 +194,7 @@ def collect(start, end, preparing):
 
 def publish(rows, start, end, issues, exclude, missed):
     rows = [r for r in rows if p.enough_euro(r)]
-    # Only archived batches before cutover can be replayed with the legacy exporter.
-    backend = bot152 if start.date().isoformat() < "2026-12-17" else bot293
+    backend = outcome_model(start)
     if any(r.get("model_version") != backend.VERSION or r.get("outcome_version") != backend.VERSION for r in rows):
         raise ValueError("午报赛果模型不符，拒绝混用旧缓存")
     snapshots = p.cache_get(price_path(start), 86400) or {}
@@ -297,7 +301,7 @@ def main():
         return
     rows, notes, excluded, missed = collect(start, end, preparing)
     if preparing:
-        print(f"{stamp(start)} 至 {stamp(end)} 前，已保存 {len(rows)} 场赛前预测，模型 {bot293.VERSION}。")
+        print(f"{stamp(start)} 至 {stamp(end)} 前，已保存 {len(rows)} 场赛前预测，模型 {outcome_model(start).VERSION}。")
         if notes:
             print("。".join(notes))
     else:

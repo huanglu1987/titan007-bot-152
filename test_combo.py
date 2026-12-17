@@ -36,6 +36,8 @@ class Combo(unittest.TestCase):
                   for i in range(len(PRICES))]
         day=NOW.date()
         start,end=noon.window(day)
+        self.assertIs(noon.outcome_model(start),bot293)
+        self.assertEqual(noon.outcome_model(datetime(2026,12,16,12)).VERSION,'15.2')
         with tempfile.TemporaryDirectory() as tmp, patch.object(p,"now",return_value=NOW), \
              patch.object(p,"history_at",return_value=([],[])),patch.object(p,"fill_prices",fill), \
              patch.object(p.bot11,"activity",return_value=({},[])),patch.object(p,"CACHE",Path(tmp)), \
