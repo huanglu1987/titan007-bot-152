@@ -88,3 +88,7 @@ jobs:
           path: bundle/
           if-no-files-found: error
           retention-days: 7
+  seal:
+    needs: report
+    if: success() && inputs.trial != true && inputs.verify_only != true
+    uses: ./.github/workflows/review342.yml

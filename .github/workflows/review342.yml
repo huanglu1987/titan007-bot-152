@@ -1,9 +1,6 @@
 name: 球探34.2独立盲判
 on:
-  workflow_run:
-    workflows: ['球探午报 · 本机优先']
-    types: [completed]
-    branches: [main]
+  workflow_call:
   schedule:
     - cron: '11,35,55 4 * * *'
     - cron: '11 5,12 * * *'
@@ -15,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   seal:
-    if: github.ref == 'refs/heads/main' && github.repository == 'huanglu1987/titan007-bot-152' && github.repository_id == '1497829434' && (github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository)
+    if: github.ref == 'refs/heads/main' && github.repository == 'huanglu1987/titan007-bot-152' && github.repository_id == '1497829434'
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     env:
@@ -33,4 +30,5 @@ jobs:
       - name: 校验本机或云端午报并封存整批摘要
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python -B seal342.py
+        run: |
+          python -B seal342.py || { sleep 20; python -B seal342.py; }
