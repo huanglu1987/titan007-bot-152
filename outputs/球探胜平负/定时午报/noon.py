@@ -284,12 +284,12 @@ def publish(rows, start, end, issues, exclude, missed):
     )
     print("完整预测", page)
     print("逐场初盘与预测数据", table)
-    table_fn = bot293.clean5.table if backend is bot293 else p.print_table
-    if n <= 12:
-        table_fn(rows)
-    else:
+    if n > 12:
         print("以下为节选，结果文件包含全部已生成的预测。")
-        table_fn(p.highlights(rows, 10))
+    if backend is bot293:
+        bot293.top30.table(rows,10 if n>12 else None)
+    else:
+        p.print_table(rows if n<=12 else p.highlights(rows,10))
 
 
 def main():

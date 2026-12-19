@@ -18,11 +18,13 @@ def register(db, day, rows):
         g = {k:r[k] for k in ("sid","lg","league","home","away","day","at","pick")}
         g["missing"] = [k for k in clean5.BOOKS if k not in r["opening"]]
         db["games"][str(r["sid"])] = g
+        if "pattern" in r:
+            g["pattern"] = r["pattern"]
         if not g["missing"]:
             ready.append((g,[v for k in clean5.BOOKS for v in r["opening"][k]]))
     if ready:
         import numpy as np
-        for (g,_),pred in zip(ready,clean5.infer(np.array([x for _,x in ready],float)),strict=True):
+        for (g,_),pred in zip(ready,clean5.features(np.array([x for _,x in ready],float)),strict=True):
             g.update(pair=pred["pair"],gaps=pred["gaps"])
     db["days"][day] = len(rows)
 
@@ -69,7 +71,7 @@ def main():
         if not archive.present(folder):
             raise ValueError("午报未完整归档 "+d)
         n = json.loads(read(folder["status.json"]))["matches"]
-        rows = t.schedule(d) if n else {}
+        rows = t.schedule(d,include_pattern=True) if n else {}
         if len(rows)!=n:
             raise ValueError("午报有效场数不一致 "+d)
         register(db,d,rows)

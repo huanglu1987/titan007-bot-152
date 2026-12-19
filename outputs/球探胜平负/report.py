@@ -38,6 +38,10 @@ caption{text-align:left;color:#12333a;font-weight:600;padding:8px 0}a{color:#076
 @media(max-width:900px){.grid{grid-template-columns:75px 1fr 76px;gap:14px 10px}.dist{grid-column:1/3;grid-row:2}.src{grid-area:2/3;text-align:center}.pick{grid-area:1/3}summary.grid{padding:14px}summary:after{display:none}.tm{font-size:15px}.time{font-size:18px}.tables{grid-template-columns:1fr;gap:10px}.more{margin:0 13px}.src small{font-size:12px}}
 @media(max-width:530px){header{padding:23px 15px 18px}main{padding:0 10px 32px}h1{font-size:25px}header p{font-size:13px}input,select,button{font-size:14px;padding:8px}input{flex-basis:100%}.values{font-size:12px}.grid{grid-template-columns:59px 1fr 68px;gap:12px 8px}.pick{font-size:14px;padding:5px 10px}.tm{font-size:14px}.src{font-size:12px}.more th,.more td{padding:6px 3px;font-size:12px}}
 """
+CSS += """
+details[data-tags~="agree5"]{border-left:5px solid #147a61;background:#f3fcf8}
+.consensus{display:inline-block;color:#07563f;background:#d6f4e8;padding:3px 9px;border-radius:6px;font-size:14px}
+"""
 JS = """
 const get=id=>document.getElementById(id), list=get('list'), cards=[...list.querySelectorAll('details')];
 function filter(){
@@ -51,14 +55,15 @@ function filter(){
 }
 function order(){
  const k=get('order').value;
- cards.sort((a,b)=>k==='i'?+a.dataset.i-b.dataset.i:+b.dataset[k]-a.dataset[k]||+a.dataset.i-b.dataset.i);
+ const agree=c=>Number(c.dataset.tags.split(' ').includes('agree5'));
+ cards.sort((a,b)=>(k==='agree'?agree(b)-agree(a):k==='i'?0:+b.dataset[k]-a.dataset[k])||+a.dataset.i-b.dataset.i);
  list.append(...cards);
 }
 get('q').addEventListener('input',filter);
 for(const id of ['pick','scope','tag','price','distance','trial'])get(id).addEventListener('change',filter);
 get('order').onchange=order;
 get('reset').onclick=()=>{get('q').value='';for(const id of ['scope','pick','tag','order','price','distance','trial']) get(id).selectedIndex=0;order();filter();};
-filter();
+order();filter();
 """
 
 
@@ -237,16 +242,19 @@ def card(i, r, band):
         hint += f"<br>低赔球队不胜 {r['no_win']:.1%}　其中输球 {r['loss']:.1%}"
         if r["uncertain"]:
             hint += " · <em>同向但胜率未过半</em>"
-    if "clean5" in r:
-        b,flag,counts,ids,results,*values = bot293.clean5.columns(r)
+    if "top30" in r:
+        d = r["top30"]
+        flag = bot293.top30.flag(r)
         tags.append({"分歧":"split5","一致":"agree5","未覆盖":"missing5"}[flag])
-        other = b+" · "+flag if b else "未覆盖 · "+values[3]
-        hint = f"<b>29.3 {pick}　五家PRO {escape(other)}</b><br>" + hint
-        if b:
-            hint = (f"<em>29.3 {pick}　五家PRO {b} · {flag}</em><br>"
-                    f"历史Top5 胜/平/负 {counts} · 五家PRO概率 {' / '.join(values[:3])}<br>"
-                    +hint.split("<br>",1)[1])
-            notes += f"<p>匹配库 {values[4]} 场（{values[5]}）。相似赛果 {results}，编号 {ids}。</p>"
+        if flag=="未覆盖":
+            lead = f"29.3 {pick}　Top30 未覆盖 · {escape(d['missing'])}"
+        else:
+            lead = (f'<b class="consensus">★ 双模型一致 · {pick}</b>' if flag=="一致"
+                    else f"<em>分歧 · 29.3 {pick}　Top30 {d['pick']}</em>")
+            lead += f"<br>基础5场 {d['counts']} · Top30 强参考 {d['strong']} 场 {d['strong_counts']}"
+            notes += (f"<p>双重匹配 Top30 首选 {d['pick']}。匹配库 {d['size']} 场（{d['source']}）。"
+                      f"基础5场赛果 {' / '.join(d['results'])}。模式符合至少四项才计入强参考。</p>")
+        hint = lead+"<br>"+hint
     if alt != pick:
         hint += "<br><em>分档试验首选 " + alt + (" · 次选 " + alt2 if alt2 else "") + "</em>"
     extra = ""
@@ -337,7 +345,10 @@ def export_html(path, rows, header, generated, issues):
     extra_draws = sum(b[7] == "平局" and r["pick"] != "平局" for r, b in zip(rows, bands))
     over60 = sum(b[6] == "是" for b in bands)
 
-    dual_filters = ('<option value="split5">两模型分歧</option><option value="agree5">两模型一致</option><option value="missing5">五家未覆盖</option>' if "clean5" in rows[0] else "")
+    dual_note = ("<p>29.3 为第一模型，双重匹配 Top30 为第二模型。场数按主胜、平局、客胜排列。"
+                 "三项概率来自29代。两模型一致不代表必胜，分歧由你判断。</p>" if "top30" in rows[0] else "")
+    priority_order = '<option value="agree">★ 双模型一致优先</option>' if "top30" in rows[0] else ""
+    dual_filters = ('<option value="split5">两模型分歧</option><option value="agree5">两模型一致</option><option value="missing5">Top30未覆盖</option>' if "top30" in rows[0] else "")
     def options(prefix, ranges):
         return "".join(
             f'<option value="{prefix}{i}">{escape(v)}</option>' for i, v in enumerate(ranges)
@@ -352,7 +363,7 @@ def export_html(path, rows, header, generated, issues):
 <select id="scope" aria-label="初盘覆盖"><option value="">全部数据</option><option value="ok">双盘齐全</option><option value="less">部分初盘</option><option value="five">恰好 5 家欧赔（{five} 场）</option><option value="six">至少 6 家欧赔（{six} 场）</option></select>
 <select id="tag" aria-label="选项与分歧"><option value="">选项与分歧</option>{dual_filters}{opportunity_filters}<option value="withdraw">含平局的比赛</option><option value="move">平局优先</option><option value="drawsecond">平局次选</option><option value="single">只看单选</option><option value="dual">只看双选</option><option value="against">首选不同于低赔</option><option value="uncertain">同向但胜率未过半</option><option value="exclude">低赔未入选</option><option value="changed">选中结果有变化</option><option value="swap">双选只换顺序</option><option value="drop">热门下调</option><option value="form">战绩与低赔分歧</option></select>
 <select id="pick" aria-label="按首选筛选"><option value="">全部首选</option><option>主胜</option><option>平局</option><option>客胜</option></select>
-<select id="order" aria-label="排序"><option value="i">开赛时间</option><option value="peak">首选概率从高到低</option><option value="draw">平局概率从高到低</option><option value="risk">低赔项下调最多</option><option value="gap">前两项差距最大优先</option></select>
+<select id="order" aria-label="排序">{priority_order}<option value="i">开赛时间</option><option value="peak">首选概率从高到低</option><option value="draw">平局概率从高到低</option><option value="risk">低赔项下调最多</option><option value="gap">前两项差距最大优先</option></select>
 <select id="price" aria-label="低赔绝对值"><option value="">低赔绝对值</option>{options("px", PRICE_BANDS)}<option value="absent">无欧赔</option></select>
 <select id="distance" aria-label="次低减最低"><option value="">次低减最低</option>{options("dx", DIST_BANDS)}<option value="absent">无欧赔</option></select>
 <select id="trial" aria-label="分档对照"><option value="">分档对照</option><option value="over60">正式首选概率 ≥60%（{over60} 场）</option><option value="extradraw">试验新增首平（{extra_draws} 场）</option><option value="trialdraw">试验首选平局</option><option value="trialchange">试验首选有变化</option></select>
@@ -362,7 +373,7 @@ def export_html(path, rows, header, generated, issues):
 <div class="explain">正式首选概率 ≥60% 共 {over60} 场。分档试验另有 {extra_draws} 场改选平局。试验结果单独列示，不加入正式选项。赔率差距为次低平均初赔减去最低平均初赔。</div>
 <span id="visible" aria-live="polite"></span>
 <section id="list">{cards}</section>
-<footer><strong>怎么看这份预测</strong>
+<footer>{dual_note}<strong>怎么看这份预测</strong>
 <p>分档使用未显示舍入的平均初赔。分档试验在赔率接近时增加亚盘和战绩的影响，允许更多场次首选平局。右侧色块始终显示正式预测。60% 筛选只看模型给正式首选的概率。</p>
 <p>“选中结果有变化”只比较同一场比赛。单选与最低平均初赔项比，双选与平均初赔最低的两项比。包括“低赔未入选”和“改选高赔项”。双选只换顺序时，选中的两项相同。同项数比较限双盘齐全的比赛。首选是否同向另按所有初赔最低项唯一的比赛统计。</p>
 <p>低赔项取各公司初始欧赔算术平均值最低的一项。“首选不同”代表模型选了另一种结果。“热门下调”代表首选仍与低赔一致，但其概率比去水均值低至少 2.5 个百分点且纯战绩模型有分歧。战绩与低赔分歧只作解释。</p>

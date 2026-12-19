@@ -47,7 +47,7 @@ def prob(q):
     return [100/x/total for x in q]
 
 
-def schedule(day):
+def schedule(day, *, include_pattern=False):
     obj = archive.api('/contents/' + day + '/matches.csv?ref=reports')
     if obj.get('encoding') == 'none':  # GitHub Contents API omits files over 1 MiB
         obj = archive.api('/git/blobs/'+obj['sha'])
@@ -76,6 +76,11 @@ def schedule(day):
         if len(opening) >= 5:
             rows[sid] = dict(sid=int(sid), at=at, lg=lg, league=r['赛事'], home=r['主队'], away=r['客队'],
                              pick=r['首选'], opening=opening, report=obj['sha'], day=day)
+            if include_pattern and r.get('六项差值模式'):
+                value = r['六项差值模式']
+                if not re.fullmatch(r"\d{1,3}-\d{1,3}(/\d{1,3}-\d{1,3}){5}",value):
+                    raise ValueError("差值模式格式异常")
+                rows[sid]['pattern'] = [list(map(int,s.split('-'))) for s in value.split('/')]
     return rows
 
 

@@ -47,3 +47,41 @@ class Parallel(unittest.TestCase):
             d = next(c.infer(X,pool))
             self.assertEqual(d["ids"][0],r["sid"])
             self.assertEqual(d["pick"],"平局")
+
+
+class Top30(unittest.TestCase):
+    def test_golden_rank_and_pick(self):
+        import top30 as t
+        pool=t.base("2026-12-19 12:00")
+        self.assertEqual(len(pool[0]),11506)
+        features=list(c.features(X))
+        self.assertEqual(features[0]['pick'],'平局')
+        row=next(t.score(features,pool))
+        self.assertEqual(row['pick'],'主胜')
+        self.assertEqual(row['ids'],[2910941,3047595,3111966,3077046,2940233])
+        self.assertEqual(row['rank'][:5],[2962687,3011329,2921261,3037148,3007235])
+        self.assertEqual(row['strong_counts'],'13/9/8')
+        self.assertEqual(len(set(row['rank'])),30)
+        self.assertEqual(row['pattern'],[[0,0],[0,1],[1,1],[0,2],[0,2],[0,2]])
+
+    def test_no_future_and_daily_records(self):
+        import top30 as t
+        seed=t.seed()[0]
+        self.assertEqual(set(seed),{'at','ids','results','gaps','patterns','pairs','original'})
+        self.assertEqual(len(t.base('2026-10-01 12:00')[0]),2300)
+        r=dict(sid=9999911,at='2026-12-18 16:00',day='2026-12-18',
+               checked='2026-12-19T11:00:00+08:00',result='客胜',gaps=[.3,.1],pair='主胜-客胜')
+        new=dict(r,sid=9999912,pattern=[[0,2]]*6)
+        with patch.object(c,'ledger',return_value=([r,new],"在线")):
+            self.assertEqual(len(t.history("2026-12-19 10:59:00",set())[0][0]),11506)
+            pool,_=t.history("2026-12-19 11:01:00",set())
+            self.assertEqual(len(pool[0]),11508)
+            self.assertEqual(pool[3][-1].tolist(),new["pattern"])
+            self.assertEqual(len(t.history("2026-12-19 11:01:00",{r["sid"]})[0][0]),11507)
+
+    def test_priority(self):
+        import top30 as t
+        rows=[dict(at="12:00",sid=i,pick="主胜",top30=d) for i,d in
+              enumerate([{"pick":"客胜"},{"missing":"立博"},{"pick":"主胜"}])]
+        self.assertEqual([t.flag(r) for r in t.priority(rows)],["一致","分歧","未覆盖"])
+        self.assertEqual([r["sid"] for r in rows],[0,1,2])
