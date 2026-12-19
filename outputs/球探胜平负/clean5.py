@@ -41,7 +41,7 @@ def infer(x, extra=()):
     w, booster = weights()
     history,pairs,ids_all,outcomes = (w[k] for k in ("history","pairs","ids","results"))
     if extra:
-        history = np.vstack((history,[r["gaps"]+[0.,0.] for r in extra]))
+        history = np.vstack((history[:,:2],[r["gaps"] for r in extra]))
         pairs = np.concatenate((pairs,[r["pair"] for r in extra]))
         ids_all = np.concatenate((ids_all,[r["sid"] for r in extra]))
         outcomes = np.concatenate((outcomes,[r["result"] for r in extra]))
@@ -58,8 +58,10 @@ def infer(x, extra=()):
     for prob, aux, gap in zip(pro,ens,(top[:,2]-top[:,1]).round(4),strict=True):
         pick = CLASSES[prob.argmax()]
         pair = pick+"-"+CLASSES[aux.argmax()]
-        # app.py q_basic uses 0 for both fields absent from predict_model_meta.
-        dist = ((history-[np.ptp(prob),gap,0.,0.])**2).sum(axis=1)
+        # Only compare observed dimensions in a rolling pool. Retain exact app.py
+        # q_basic compatibility for original-library-only replays.
+        query = [np.ptp(prob),gap] if extra else [np.ptp(prob),gap,0.,0.]
+        dist = ((history-query)**2).sum(axis=1)
         dist += .1*(pairs != pair)
         ids = np.argsort(dist)[:5]
         results = outcomes[ids].tolist()
@@ -134,7 +136,7 @@ def pool(cutoff, exclude):
     if cutoff < "2026-12-19":
         return [],"仅原库"
     rows,status = ledger()
-    return [r for r in rows if r["sid"] not in exclude and r["checked"][:19].replace("T"," ") < cutoff
+    return [r for r in rows if type(r["sid"]) is int and r["sid"] not in exclude and r["checked"][:19].replace("T"," ") < cutoff
             and r["at"] < cutoff and r["result"] in CLASSES],status
 
 

@@ -15,6 +15,16 @@ class Parallel(unittest.TestCase):
         self.assertEqual(d["ids"],[260,641,1987,966,792])
         self.assertEqual(d["counts"],"1/3/1")
 
+    def test_missing_dimensions_do_not_favor_new_records(self):
+        w,booster=c.weights()
+        base=next(c.infer(X))
+        fixture=dict(w)
+        fixture["history"]=np.array([[*base["gaps"],.9,1.]]*5)
+        fixture["pairs"]=np.array([base["pair"]]*5)
+        recent=dict(sid=7777777,gaps=[.41,.03],pair=base["pair"],result="主胜")
+        with patch.object(c,"weights",return_value=(fixture,booster)):
+            self.assertNotIn(recent["sid"],next(c.infer(X,[recent]))["ids"])
+
     def test_rolling(self):
         r = dict(sid=3456789,at="2026-12-18 15:00",day="2026-12-18",lg="36",
                  home="甲",away="乙",league="模拟",pick="客胜",opening=dict(zip(c.BOOKS,X.reshape(5,3))))

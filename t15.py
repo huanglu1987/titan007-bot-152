@@ -49,6 +49,8 @@ def prob(q):
 
 def schedule(day):
     obj = archive.api('/contents/' + day + '/matches.csv?ref=reports')
+    if obj.get('encoding') == 'none':  # GitHub Contents API omits files over 1 MiB
+        obj = archive.api('/git/blobs/'+obj['sha'])
     data = base64.b64decode(obj['content']).decode()
     if archive.blob_id(data) != obj['sha']:
         raise ValueError('午报校验失败')
