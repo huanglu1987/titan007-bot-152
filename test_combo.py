@@ -24,6 +24,27 @@ def fill(rows,refresh):
                  pre=dict.fromkeys(eu,[*PRICES[i],"2026-12-17 11:20"]))
 
 class Combo(unittest.TestCase):
+    def test_previous_noon(self):
+        from previous_noon import grade
+        def row(i, second, third):
+            return {"比赛ID":str(i),"预测时间(北京)":"2026-12-17 11:50:00","模型版本":"29.3",
+                    "开赛时间(北京)":"2026-12-17 21:00","赛事编号":"36","赛事":"模拟","欧赔家数":"5",
+                    "主队":"甲","客队":"乙","首选":"主胜","次选":"平局","双重匹配Top30首选":second,
+                    "Top30次选":"","纯初赔首选":third,"纯初赔次选":""}
+        rows=[row(1,"主胜","主胜"),row(2,"平局","客胜"),row(3,"",""),row(4,"主胜","主胜")]
+        finals=[dict(sid=i,at="2026-12-17 21:00",lg="36",league="模拟",home="甲",away="乙",hg=h,ag=1)
+                for i,h in enumerate([2,1,0,1],1)]
+        finals[-1]["at"]="2026-12-17 21:10"
+        scores=" ".join(grade(NOW.date(),rows,finals))
+        for text in ("已结算 3 场，待核 1 场","29.3 首选 1/3","含次选 2/3","Top30 首选 2/2",
+                     "纯初赔 首选 1/2","三方首选一致 2 场，首选命中 1/1"):
+            self.assertIn(text,scores)
+        self.assertNotIn("%"," ".join(grade(NOW.date(),rows,[])))
+        conflict=finals+[dict(finals[0],hg=0)]
+        self.assertIn("待核 2 场"," ".join(grade(NOW.date(),rows,conflict)))
+        with self.assertRaises(ValueError):
+            grade(NOW.date(),rows+rows[:1],finals)
+
     def test_independent(self):
         self.assertEqual(bot293.risks(0,2,1),("是","是"))
         self.assertEqual(bot293.risks(2,0,0),("是","否"))

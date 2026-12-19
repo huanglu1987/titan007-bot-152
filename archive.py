@@ -156,7 +156,7 @@ def validate(day, table, page, expected):
     return records
 
 
-def prepare(day, folder, total, source, notes=()):
+def prepare(day, folder, total, source, notes=(), *, previous=()):
     end = day + timedelta(days=1)
     stem = folder / f"{day:%Y%m%d}-1200至{end:%Y%m%d}-1200前"
     files, rows = {}, []
@@ -201,6 +201,13 @@ def prepare(day, folder, total, source, notes=()):
         status.update(dual30=sum(bool(r["Top30次选"]) for r in rows),
                       cross30=sum(r["Top30方向关系"]=="交叉一致" for r in rows))
         lines += [f"Top30 动态双选 {status['dual30']} 场。首选分歧中，29.3 首选与 Top30 次选交叉一致 {status['cross30']} 场。得分按胜平负排列，不是概率。", ""]
+    if total:
+        previous = re.findall(r'<p class="previous-noon">([^<>]+)</p>', files["matches.html"])
+    if previous:
+        if not previous[0].startswith(f"昨日正式午报 · {day-timedelta(days=1)} "):
+            raise ValueError("昨日午报日期不符")
+        status["previous_noon"] = [safe(line) for line in previous]
+        lines[2:2] = ["**"+status["previous_noon"][0]+"**","",*status["previous_noon"][1:],"","**今日预测**",""]
     files["status.json"] = json.dumps(status, ensure_ascii=False, indent=2) + "\n"
     for note in notes:
         lines.extend([safe(note), ""])

@@ -27,6 +27,7 @@ def generate(day, trial):
     with TemporaryDirectory() as tmp:
         p.CACHE = Path(tmp) / "cache"
         p.RESULTS = Path(tmp) / "reports"
+        previous = () if trial else noon.previous_noon.summary(day,p.RESULTS/"每日午报",p.CACHE)
         rows, issues, exclude, missed = noon.collect(start, end, False)
         if any(not noon.valid(r,start,end) or not p.enough_euro(r) for r in rows):
             raise RuntimeError("赛前时点或公司数不符合条件")
@@ -35,9 +36,9 @@ def generate(day, trial):
         if exclude:
             issues.append("球探赛程中另排除 " + str(sum(exclude.values())) + " 场状态异常或不适用的比赛。")
         with redirect_stdout(StringIO()):
-            noon.publish(rows, start, end, issues, exclude, missed)
+            noon.publish(rows, start, end, issues, exclude, missed, previous=previous)
         source = "云端试跑" if trial else "云端补跑"
-        files = archive.prepare(day, p.RESULTS / "每日午报", len(rows), source, issues)
+        files = archive.prepare(day, p.RESULTS / "每日午报", len(rows), source, issues, previous=previous)
         print("赛前预测", len(rows), "场，已过开球时间且未保留预测", len(missed), "场。")
         print("至少五家有效欧赔，恰好五家", sum(len(p.valid_euro(r)) == 5 for r in rows), "场。")
         return files

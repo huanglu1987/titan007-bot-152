@@ -13,6 +13,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import predict as p
+import previous_noon
+from html import escape
 from league188 import allowed
 import bot152
 import bot293
@@ -194,7 +196,7 @@ def collect(start, end, preparing):
     return complete, sorted(set(issues)), exclude, missed
 
 
-def publish(rows, start, end, issues, exclude, missed):
+def publish(rows, start, end, issues, exclude, missed, *, previous=()):
     rows = [r for r in rows if (outcome_model(start) is bot152 or allowed(r)) and p.enough_euro(r)]
     backend = outcome_model(start)
     if any(r.get("model_version") != backend.VERSION or r.get("outcome_version") != backend.VERSION for r in rows):
@@ -205,6 +207,8 @@ def publish(rows, start, end, issues, exclude, missed):
     if backend is bot293:
         title += " · 188项赛事白名单，至少5家有效欧赔"
     print(title)
+    for line in previous:
+        print(line)
     for item in issues:
         print("注意，" + item)
     if exclude:
@@ -248,6 +252,9 @@ def publish(rows, start, end, issues, exclude, missed):
     html_temp = base.with_suffix(".partial.html")
     export_html(html_temp, rows, title, time, issues)
     markup = html_temp.read_text().replace("，预测生成于 ", "，午报汇总于 ")
+    if previous:
+        block = "".join(f'<p class="previous-noon">{escape(line)}</p>' for line in previous)
+        markup = markup.replace("</h1>", "</h1>"+block, 1)
     if markup.count("<details ") != len(rows):
         raise ValueError("页面场次不一致")
     html_temp.write_text(markup)
@@ -304,13 +311,14 @@ def main():
     if preparing and p.now() >= start:
         print("当日已到中午，跳过过期准备任务。")
         return
+    previous = () if preparing else previous_noon.summary(start.date(),p.RESULTS/"每日午报",p.CACHE)
     rows, notes, excluded, missed = collect(start, end, preparing)
     if preparing:
         print(f"{stamp(start)} 至 {stamp(end)} 前，已保存 {len(rows)} 场赛前预测，模型 {outcome_model(start).VERSION}。")
         if notes:
             print("。".join(notes))
     else:
-        publish(rows, start, end, notes, excluded, missed)
+        publish(rows, start, end, notes, excluded, missed, previous=previous)
 
 
 if __name__ == "__main__":
