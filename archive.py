@@ -110,6 +110,16 @@ def validate(day, table, page, expected):
                     or not 0<=int(r["Top30强参考数"])<=30
                     or sum(map(int,r["Top30强参考胜平负"].split("/")))!=int(r["Top30强参考数"])):
                     raise ValueError("Top30 对照或匹配明细异常")
+                if "Top30次选" in r:
+                    second = r["Top30次选"]
+                    labels = ("主胜","平局","客胜")
+                    scores = list(map(float,r["Top30综合得分"].split("/")))
+                    all30 = list(map(int,r["Top30全部胜平负"].split("/")))
+                    if (len(scores)!=3 or not all(0<=x<=1 for x in scores)
+                        or len(all30)!=3 or min(all30)<0 or sum(all30)!=30
+                        or (second and (second==pick or second not in labels))
+                        or r["Top30方向关系"]!=("一致" if flag=="一致" else "交叉一致" if second==r["首选"] else "完全分歧")):
+                        raise ValueError("Top30 次选或评分异常")
             elif r["双模型对照"]!="未覆盖" or not r["五家缺项"]:
                 raise ValueError("未注明第二模型缺失原因")
         if r["首选"] not in ("主胜", "平局", "客胜") or r["次选"] == r["首选"]:
@@ -153,7 +163,12 @@ def prepare(day, folder, total, source, notes=()):
         flags = [r["双模型对照"] for r in rows]
         status.update(parallel=second_name,agree=flags.count("一致"),split=flags.count("分歧"),missing=flags.count("未覆盖"))
         lines += [f"**29.3 与{second_name}**　首选一致 {status['agree']} 场，分歧 {status['split']} 场，未覆盖 {status['missing']} 场。",
-                  "次选及风险提示沿用原模型。历史Top5为相似比赛的主胜/平局/客胜场数，由你选择采用哪一项。", ""]
+                  "29.3 次选及风险提示沿用原模型。历史Top5为相似比赛的主胜/平局/客胜场数，由你选择采用哪一项。", ""]
+    dynamic = top30 and "Top30次选" in rows[0]
+    if dynamic:
+        status.update(dual30=sum(bool(r["Top30次选"]) for r in rows),
+                      cross30=sum(r["Top30方向关系"]=="交叉一致" for r in rows))
+        lines += [f"Top30 动态双选 {status['dual30']} 场。首选分歧中，29.3 首选与 Top30 次选交叉一致 {status['cross30']} 场。得分按胜平负排列，不是概率。", ""]
     files["status.json"] = json.dumps(status, ensure_ascii=False, indent=2) + "\n"
     for note in notes:
         lines.extend([safe(note), ""])
@@ -169,6 +184,8 @@ def prepare(day, folder, total, source, notes=()):
         if top30:
             lines += ["**★ 一致场次优先**，各组按开球时间排列。Top30 中至少四项模式相同的比赛参与投票。", ""]
             columns.insert(8,"强参考胜/平/负")
+            if dynamic:
+                columns[7:7] = ["Top30次选","综合得分胜/平/负","全部30胜/平/负"]
             rows = sorted(rows,key=lambda r:(r["双模型对照"]!="一致",r["开赛时间(北京)"]))
         lines.extend(["|"+"|".join(columns)+"|", "|"+"---|"*len(columns)])
         for r in rows:
@@ -181,6 +198,9 @@ def prepare(day, folder, total, source, notes=()):
                 fields[5:5] = [r[second_name+"首选"] or ("未覆盖 "+r["五家缺项"]),r["双模型对照"],r["历史Top5胜平负"] or "—"]
                 if top30:
                     fields.insert(8,r["Top30强参考胜平负"] or "—")
+                    if dynamic:
+                        fields[7:7] = [r[k] or "—" for k in ("Top30次选","Top30综合得分","Top30全部胜平负")]
+                        fields[6] = r["Top30方向关系"] or fields[6]
                     if fields[6]=="一致":
                         fields[6]="★ 一致"
             lines.append("|" + "|".join(map(safe, fields)) + "|")

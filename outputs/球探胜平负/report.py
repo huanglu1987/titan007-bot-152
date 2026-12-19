@@ -250,8 +250,15 @@ def card(i, r, band):
             lead = f"29.3 {pick}　Top30 未覆盖 · {escape(d['missing'])}"
         else:
             lead = (f'<b class="consensus">★ 双模型一致 · {pick}</b>' if flag=="一致"
-                    else f"<em>分歧 · 29.3 {pick}　Top30 {d['pick']}</em>")
-            lead += f"<br>基础5场 {d['counts']} · Top30 强参考 {d['strong']} 场 {d['strong_counts']}"
+                    else f"<em>{bot293.top30.relation(r)} · 29.3 {pick}　Top30 {d['pick']}</em>")
+            if d["backup"]:
+                lead += f"<br><b>Top30 次选 {d['backup']}</b>"
+                tags.append("dual30")
+            if bot293.top30.relation(r)=="交叉一致":
+                tags.append("cross30")
+            lead += (f"<br>Top30 得分（胜/平/负） {bot293.top30.values(d)}"
+                     f"<br>基础5场 {d['counts']} · 全部30场 {d['all_counts']}"
+                     f"<br>强参考 {d['strong']} 场 {d['strong_counts']} · 前两名相对分差 {d['gap']:.2%}")
             notes += (f"<p>双重匹配 Top30 首选 {d['pick']}。匹配库 {d['size']} 场（{d['source']}）。"
                       f"基础5场赛果 {' / '.join(d['results'])}。模式符合至少四项才计入强参考。</p>")
         hint = lead+"<br>"+hint
@@ -346,9 +353,9 @@ def export_html(path, rows, header, generated, issues):
     over60 = sum(b[6] == "是" for b in bands)
 
     dual_note = ("<p>29.3 为第一模型，双重匹配 Top30 为第二模型。场数按主胜、平局、客胜排列。"
-                 "三项概率来自29代。两模型一致不代表必胜，分歧由你判断。</p>" if "top30" in rows[0] else "")
+                 "三项概率来自29代。Top30 得分不是概率。前两名分差除以总分不超过16%，强参考至少10场且次位占至少三分之一时双选。交叉一致指29.3首选等于Top30次选。两模型一致不代表必胜，分歧由你判断。</p>" if "top30" in rows[0] else "")
     priority_order = '<option value="agree">★ 双模型一致优先</option>' if "top30" in rows[0] else ""
-    dual_filters = ('<option value="split5">两模型分歧</option><option value="agree5">两模型一致</option><option value="missing5">Top30未覆盖</option>' if "top30" in rows[0] else "")
+    dual_filters = ('<option value="dual30">Top30动态双选</option><option value="cross30">交叉一致</option><option value="split5">两模型分歧</option><option value="agree5">两模型一致</option><option value="missing5">Top30未覆盖</option>' if "top30" in rows[0] else "")
     def options(prefix, ranges):
         return "".join(
             f'<option value="{prefix}{i}">{escape(v)}</option>' for i, v in enumerate(ranges)

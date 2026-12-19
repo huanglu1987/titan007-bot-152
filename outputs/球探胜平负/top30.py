@@ -9,7 +9,8 @@ import clean5
 
 LABELS = ("主胜","平局","客胜")
 COLUMNS = ["双重匹配Top30首选","双模型对照","历史Top5胜平负","历史Top5编号","历史Top5赛果",
-           "Top30强参考数","Top30强参考胜平负","模式Top30编号","五家缺项","匹配库场数","匹配库来源","六项差值模式"]
+           "Top30强参考数","Top30强参考胜平负","模式Top30编号","五家缺项","匹配库场数","匹配库来源","六项差值模式",
+           "Top30次选","Top30全部胜平负","Top30综合得分","Top30方向关系","Top30前两名相对分差"]
 
 
 def pattern(gaps):
@@ -90,6 +91,25 @@ def counts(values):
     return "/".join(str(values.count(label)) for label in LABELS)
 
 
+def dynamic(scores, counts):
+    # Fixed on October 15-31. Margins are relative to all three scores.
+    first, runner, _ = sorted(range(3),key=lambda j:-scores[j])
+    gap = (scores[first]-scores[runner])/sum(scores)
+    n = sum(counts)
+    enabled = gap<=.16 and n>=10 and 3*counts[runner]>=n
+    return LABELS[runner] if enabled else "",gap
+
+
+def values(d):
+    return "/".join(f"{v:.4f}" for v in d["scores"])
+
+
+def relation(r):
+    if flag(r)=="分歧":
+        return "交叉一致" if r["top30"].get("backup")==r["pick"] else "完全分歧"
+    return flag(r)
+
+
 def score(features,pool):
     ids,gaps,pairs,patterns,results = pool
     y = np.array([LABELS.index(v) for v in results])
@@ -104,13 +124,16 @@ def score(features,pool):
         rank = ranked((6.-hits)*1000+diff,30)
         strong = np.take_along_axis(hits,rank,axis=1)>=4
         model = .4*np.array([d["probs"] for d in batch])+.6*np.array([d["ensemble"] for d in batch])
-        total = .5*model+.3*votes(y,near)+.2*votes(y,rank,strong)
+        first,second = .3*votes(y,near),.2*votes(y,rank,strong)
+        total = .5*model+first+second
         if not np.isfinite(total).all():
             raise ValueError("Top30 invalid score")
         for i,k in enumerate(total.argmax(1)):
             basic = results[near[i]].tolist()
             used = results[rank[i,strong[i]]].tolist()
-            yield dict(pick=LABELS[k],counts=counts(basic),ids=ids[near[i]].tolist(),
+            backup,gap = dynamic(total[i].tolist(),[used.count(a) for a in LABELS])
+            yield dict(backup=backup,gap=gap,scores=total[i].tolist(),hist=(first[i]+second[i]).tolist(),
+                       all_counts=counts(results[rank[i]].tolist()),pick=LABELS[k],counts=counts(basic),ids=ids[near[i]].tolist(),
                        results=basic,pattern=p[i].tolist(),rank=ids[rank[i]].tolist(),
                        strong=len(used),strong_counts=counts(used),size=len(ids))
 
@@ -152,10 +175,10 @@ def flag(r):
 def columns(r):
     d = r["top30"]
     if "missing" in d:
-        return ["","未覆盖","","","","","","",d["missing"],"","",""]
+        return ["","未覆盖","","","","","","",d["missing"],"","",""]+[""]*5
     return [d["pick"],flag(r),d["counts"],"/".join(map(str,d["ids"])),"/".join(d["results"]),
             d["strong"],d["strong_counts"],"/".join(map(str,d["rank"])),"",d["size"],d["source"],
-            "/".join(f"{a}-{b}" for a,b in d["pattern"])]
+            "/".join(f"{a}-{b}" for a,b in d["pattern"]),d["backup"],d["all_counts"],values(d),relation(r),f'{d["gap"]:.4%}']
 
 
 def priority(rows):
@@ -165,16 +188,18 @@ def priority(rows):
 def summary(rows):
     flags = [flag(r) for r in rows]
     return (f"29.3 与双重匹配 Top30 首选一致 {flags.count('一致')} 场，分歧 {flags.count('分歧')} 场，"
+            f"其中交叉一致 {sum(relation(r)=='交叉一致' for r in rows)} 场。Top30 动态双选 {sum(bool(r['top30'].get('backup')) for r in rows)} 场。"
             f"Top30 未覆盖 {flags.count('未覆盖')} 场。优先展示一致场次，两个首选独立保留。")
 
 
 def table(rows,limit=None):
     import bot293
-    print("|北京时间|赛事|主队|客队|29.3首选|双重匹配Top30|对照|基础5胜/平/负|强参考胜/平/负|29.3次选|29代胜/平/负|风险提示|")
-    print("|"+"---|"*12)
+    print("|北京时间|赛事|主队|客队|29.3首选|双重匹配Top30|对照|Top30次选|综合得分胜/平/负|基础5胜/平/负|全部30胜/平/负|强参考胜/平/负|29.3次选|29代胜/平/负|风险提示|")
+    print("|"+"---|"*15)
     for r in priority(rows)[:limit]:
         d = r["top30"]
         cells = [r["at"][5:],r["league"],r["home"],r["away"],r["pick"],d.get("pick","未覆盖"),
-                 "★ 一致" if flag(r)=="一致" else d.get("missing","分歧"),d.get("counts","—"),
+                 "★ 一致" if flag(r)=="一致" else d.get("missing",relation(r)),d.get("backup") or "—",
+                 values(d) if "scores" in d else "—",d.get("counts","—"),d.get("all_counts","—"),
                  d.get("strong_counts","—"),r["second"] or "—"," / ".join(r["text"]),bot293.risk_text(r) or "—"]
         print("|"+"|".join(v.replace("|","／") for v in cells)+"|")

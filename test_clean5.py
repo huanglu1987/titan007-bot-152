@@ -79,6 +79,20 @@ class Top30(unittest.TestCase):
             self.assertEqual(pool[3][-1].tolist(),new["pattern"])
             self.assertEqual(len(t.history("2026-12-19 11:01:00",{r["sid"]})[0][0]),11507)
 
+    def test_dynamic_and_cross(self):
+        import top30 as t
+        scores = [.45,.35,.20]
+        self.assertEqual(t.dynamic(scores,[4,4,4])[0],"平局")
+        for v in [[3,3,3],[5,3,4],[0,0,0]]:
+            self.assertEqual(t.dynamic(scores,v)[0],"")
+        self.assertEqual(t.dynamic([.6,.3,.1],[4,4,4])[0],"")
+        r = dict(pick="平局",top30=dict(pick="主胜",backup="平局"))
+        self.assertEqual(t.relation(r),"交叉一致")
+        self.assertEqual(t.flag(r),"分歧")
+        r["pick"]="客胜"
+        self.assertEqual(t.relation(r),"完全分歧")
+        self.assertEqual(len(t.columns({"top30":{"missing":"缺项"}})),len(t.COLUMNS))
+
     def test_priority(self):
         import top30 as t
         rows=[dict(at="12:00",sid=i,pick="主胜",top30=d) for i,d in
