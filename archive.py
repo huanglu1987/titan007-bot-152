@@ -68,6 +68,30 @@ def present(files):
         {"matches.csv", "matches.html"} <= files.keys() or "empty.txt" in files)
 
 
+GROUPS = ("三方一致","两方一致","三方各异","未齐")
+
+
+def validate_third(r):
+    a,b,c=r["首选"],r["双重匹配Top30首选"],r["纯初赔首选"]
+    group=GROUPS[len({a,b,c})-1] if a and b and c else "未齐"
+    if group!=r["三模型对照"]:
+        raise ValueError("三模型标记异常")
+    if not c:
+        if not r["纯初赔缺项"] or r["纯初赔次选"]:
+            raise ValueError("未注明纯初赔缺项")
+        return
+    labels=("主胜","平局","客胜")
+    counts=list(map(int,r["纯初赔30胜平负"].split("/")))
+    ids=r["纯初赔30编号"].split("/")
+    if (len(counts)!=3 or min(counts)<0 or sum(counts)!=30 or len(ids)!=30 or len(set(ids))!=30
+        or r["比赛ID"] in ids or not all(i.isdecimal() for i in ids) or int(r["纯初赔库场数"])<30):
+        raise ValueError("纯初赔匹配明细异常")
+    i,j,_=sorted(range(3),key=lambda k:-counts[k])
+    second=labels[j] if counts[i]-counts[j]<=3 and counts[j]>=9 else ""
+    if c!=labels[i] or r["纯初赔次选"]!=second:
+        raise ValueError("纯初赔方向与票数不一致")
+
+
 def safe(s):
     return html.escape(" ".join(str(s).split())).translate(str.maketrans(
         {"|": "｜", "@": "＠", "[": "［", "]": "］", "*": "＊", "\x60": "｀", "\\": "＼"}))
@@ -100,6 +124,8 @@ def validate(day, table, page, expected):
             if r["冷门风险"] != "不适用" and (r.get("冷门方向") not in ("主胜","客胜")
                     or not 0 <= float(r["33冷门概率"].rstrip("%")) <= 100):
                 raise ValueError("冷门方向或概率异常")
+        if "纯初赔首选" in r:
+            validate_third(r)
         if "双重匹配Top30首选" in r:
             pick = r["双重匹配Top30首选"]
             if pick:
@@ -159,6 +185,12 @@ def prepare(day, folder, total, source, notes=()):
     top30 = bool(rows and "双重匹配Top30首选" in rows[0])
     second_name = "双重匹配Top30" if top30 else "五家PRO"
     duo = bool(rows and second_name+"首选" in rows[0])
+    triple = top30 and "纯初赔首选" in rows[0]
+    if triple:
+        counts=[sum(r["三模型对照"]==k for r in rows) for k in GROUPS]
+        status.update(third="纯初赔",groups=dict(zip(GROUPS,counts)),dualPure=sum(bool(r["纯初赔次选"]) for r in rows))
+        lines += ["**★ "+"，".join(f"{k} {n} 场" for k,n in zip(GROUPS,counts))+"**",
+                  f"纯初赔动态双选 {status['dualPure']} 场。只比较三个首选，次选不参与一致判断。", ""]
     if duo:
         flags = [r["双模型对照"] for r in rows]
         status.update(parallel=second_name,agree=flags.count("一致"),split=flags.count("分歧"),missing=flags.count("未覆盖"))
@@ -186,7 +218,11 @@ def prepare(day, folder, total, source, notes=()):
             columns.insert(8,"强参考胜/平/负")
             if dynamic:
                 columns[7:7] = ["Top30次选","综合得分胜/平/负","全部30胜/平/负"]
-            rows = sorted(rows,key=lambda r:(r["双模型对照"]!="一致",r["开赛时间(北京)"]))
+            if triple:
+                columns[6:7]=["纯初赔首选","三模型对照","纯初赔次选","纯初赔30胜/平/负","前两模型"]
+                rows=sorted(rows,key=lambda r:(GROUPS.index(r["三模型对照"]),r["开赛时间(北京)"]))
+            else:
+                rows = sorted(rows,key=lambda r:(r["双模型对照"]!="一致",r["开赛时间(北京)"]))
         lines.extend(["|"+"|".join(columns)+"|", "|"+"---|"*len(columns)])
         for r in rows:
             fields = [r["开赛时间(北京)"][5:], r["赛事"], r["主队"], r["客队"], r["首选"],
@@ -201,9 +237,16 @@ def prepare(day, folder, total, source, notes=()):
                     if dynamic:
                         fields[7:7] = [r[k] or "—" for k in ("Top30次选","Top30综合得分","Top30全部胜平负")]
                         fields[6] = r["Top30方向关系"] or fields[6]
-                    if fields[6]=="一致":
+                    if triple:
+                        tag=r["三模型对照"]
+                        fields[6:7]=[r["纯初赔首选"] or "未覆盖", "★ 三方一致" if tag=="三方一致" else tag,
+                                     r["纯初赔次选"] or "—",r["纯初赔30胜平负"] or "—",fields[6]]
+                    elif fields[6]=="一致":
                         fields[6]="★ 一致"
-            lines.append("|" + "|".join(map(safe, fields)) + "|")
+            fields = list(map(safe,fields))
+            if triple and r["三模型对照"]=="三方一致":
+                fields[7]="**★ 三方一致**"
+            lines.append("|" + "|".join(fields) + "|")
     else:
         lines.append(files["empty.txt"])
     files["README.md"] = "\n".join(lines) + "\n"

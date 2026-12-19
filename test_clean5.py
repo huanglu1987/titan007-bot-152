@@ -99,3 +99,29 @@ class Top30(unittest.TestCase):
               enumerate([{"pick":"客胜"},{"missing":"立博"},{"pick":"主胜"}])]
         self.assertEqual([t.flag(r) for r in t.priority(rows)],["一致","分歧","未覆盖"])
         self.assertEqual([r["sid"] for r in rows],[0,1,2])
+
+
+class Pure30(unittest.TestCase):
+    def test_history(self):
+        import pure30 as p
+        pool,_=p.history("2026-12-17 11:30:00",set())
+        x=p.normalize(X)
+        r=next(p.match(pool,x))
+        self.assertEqual((r['pick'],r['second'],r['counts']),("主胜","","14/9/7"))
+        self.assertEqual(r["ids"][:3],[3000556,3040812,3005418])
+        extra=dict(sid=8888888,at="2026-12-18 18:00",checked="2026-12-19T10:30:00+08:00",result="客胜",x15=x[0].tolist())
+        with patch.object(c,"ledger",return_value=([extra],"在线")):
+            self.assertEqual(len(p.history("2026-12-19 10:30:00",set())[0][0]),9206)
+            self.assertEqual(len(p.history("2026-12-19 10:31:00",{8888888})[0][0]),9206)
+            self.assertEqual(next(p.match(p.history("2026-12-19 10:31:00",set())[0],x))["ids"][0],8888888)
+
+    def test_only_first(self):
+        import pure30 as p
+        self.assertEqual(p.decide([13,10,7]),("主胜","平局"))
+        self.assertEqual(p.decide([14,10,6]),("主胜",""))
+        r=dict(pick="平局",top30=dict(pick="平局"),pure30=dict(pick="主胜",second="平局"))
+        self.assertEqual(p.group(r),"两方一致")
+        r["pure30"]={"pick":"平局"}
+        self.assertEqual(p.group(r),"三方一致")
+        r["pure30"]={}
+        self.assertEqual(p.group(r),"未齐")

@@ -7,8 +7,19 @@ from datetime import timedelta
 import archive
 import t15 as t
 import clean5
+import pure30
 
 FILE = "clean5-history.json.gz"
+
+
+def add_vectors(db, rows):
+    for key,r in rows.items():
+        g=db["games"][str(key)]
+        if "pair" not in g or "x15" in g:
+            continue
+        if any(g[k]!=r[k] for k in ("sid","day","at","lg","home","away")):
+            raise ValueError("五家初赔记录与午报不一致")
+        g["x15"]=pure30.normalize([r["opening"][k] for k in clean5.BOOKS])[0].tolist()
 
 
 def register(db, day, rows):
@@ -26,6 +37,7 @@ def register(db, day, rows):
         import numpy as np
         for (g,_),pred in zip(ready,clean5.features(np.array([x for _,x in ready],float)),strict=True):
             g.update(pair=pred["pair"],gaps=pred["gaps"])
+    add_vectors(db,{str(r["sid"]):r for r in fresh})
     db["days"][day] = len(rows)
 
 
@@ -75,6 +87,10 @@ def main():
         if len(rows)!=n:
             raise ValueError("午报有效场数不一致 "+d)
         register(db,d,rows)
+    for day in sorted({r["day"] for r in db["games"].values() if "pair" in r and "x15" not in r}):
+        add_vectors(db,t.schedule(day))
+    if any("pair" in g and "x15" not in g for g in db["games"].values()):
+        raise ValueError("纯初赔历史不完整")
     failures = settle(db,t.now(),t.titan.calendar)
     games = list(db["games"].values())
     print("登记",len(games),"已结算",sum('result' in r for r in games),

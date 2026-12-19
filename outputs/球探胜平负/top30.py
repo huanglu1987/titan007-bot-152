@@ -6,6 +6,7 @@ import sys
 import numpy as np
 from scipy.spatial.distance import cdist
 import clean5
+import pure30
 
 LABELS = ("主胜","平局","客胜")
 COLUMNS = ["双重匹配Top30首选","双模型对照","历史Top5胜平负","历史Top5编号","历史Top5赛果",
@@ -182,6 +183,8 @@ def columns(r):
 
 
 def priority(rows):
+    if rows and "pure30" in rows[0]:
+        return sorted(rows,key=lambda r:(pure30.GROUPS.index(pure30.group(r)),r["at"],r["sid"]))
     return sorted(rows,key=lambda r:(flag(r)!="一致",r["at"],r["sid"]))
 
 
@@ -189,17 +192,20 @@ def summary(rows):
     flags = [flag(r) for r in rows]
     return (f"29.3 与双重匹配 Top30 首选一致 {flags.count('一致')} 场，分歧 {flags.count('分歧')} 场，"
             f"其中交叉一致 {sum(relation(r)=='交叉一致' for r in rows)} 场。Top30 动态双选 {sum(bool(r['top30'].get('backup')) for r in rows)} 场。"
-            f"Top30 未覆盖 {flags.count('未覆盖')} 场。优先展示一致场次，两个首选独立保留。")
+            f"Top30 未覆盖 {flags.count('未覆盖')} 场。优先展示三方一致场次，三个首选独立保留。")
 
 
 def table(rows,limit=None):
     import bot293
-    print("|北京时间|赛事|主队|客队|29.3首选|双重匹配Top30|对照|Top30次选|综合得分胜/平/负|基础5胜/平/负|全部30胜/平/负|强参考胜/平/负|29.3次选|29代胜/平/负|风险提示|")
-    print("|"+"---|"*15)
+    print("|北京时间|赛事|主队|客队|三模型对照|29.3首选|双重匹配Top30|纯初赔首选|纯初赔次选|纯初赔30胜/平/负|前两模型|Top30次选|综合得分胜/平/负|基础5胜/平/负|全部30胜/平/负|强参考胜/平/负|29.3次选|29代胜/平/负|风险提示|")
+    print("|"+"---|"*19)
     for r in priority(rows)[:limit]:
         d = r["top30"]
-        cells = [r["at"][5:],r["league"],r["home"],r["away"],r["pick"],d.get("pick","未覆盖"),
-                 "★ 一致" if flag(r)=="一致" else d.get("missing",relation(r)),d.get("backup") or "—",
+        u=r["pure30"]
+        group=pure30.group(r)
+        cells = [r["at"][5:],r["league"],r["home"],r["away"],"★ 三方一致" if group=="三方一致" else group,
+                 r["pick"],d.get("pick","未覆盖"),u.get("pick","未覆盖"),u.get("second") or "—",u.get("counts","—"),
+                 "一致" if flag(r)=="一致" else d.get("missing",relation(r)),d.get("backup") or "—",
                  values(d) if "scores" in d else "—",d.get("counts","—"),d.get("all_counts","—"),
                  d.get("strong_counts","—"),r["second"] or "—"," / ".join(r["text"]),bot293.risk_text(r) or "—"]
         print("|"+"|".join(v.replace("|","／") for v in cells)+"|")

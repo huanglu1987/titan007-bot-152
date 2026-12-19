@@ -185,7 +185,7 @@ def main(query, league="", refresh=False, *, backend=bot152):
         p.print_table(out if len(out)<=50 else p.highlights(out,25))
     if len(out) > 50:
         print(
-            f"此处为节选，双模型优先展示首选一致场次，最多 25 场。完整 {len(out)} 场均已写入文件。"
+            f"此处为节选，优先展示三模型首选一致场次，最多 25 场。完整 {len(out)} 场均已写入文件。"
         )
     print("可筛选的完整预测 " + str(report_file))
     print("原始初盘与预测明细 " + str(file))

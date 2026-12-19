@@ -1,4 +1,4 @@
-name: 双重匹配 Top30 历史赛果更新
+name: Top30 与纯初赔历史赛果更新
 on:
   schedule:
     - cron: '45 2 * * *'

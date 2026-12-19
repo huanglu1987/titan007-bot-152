@@ -72,6 +72,15 @@ class Combo(unittest.TestCase):
             self.assertIn("两模型分歧",files["matches.html"])
             self.assertEqual([r["双模型对照"] for r in csvrows[:2]],["未覆盖","未覆盖"])
             self.assertTrue(all(r["双重匹配Top30首选"] and len(r["历史Top5编号"].split("/"))==5 for r in csvrows[2:]))
+            self.assertEqual(status["groups"]["未齐"],2)
+            self.assertEqual(sum(status["groups"].values()),len(rows))
+            self.assertIn("★ 三方一致",files["matches.html"])
+            self.assertIn("纯初赔首选",files["README.md"])
+            for row in csvrows[2:]:
+                self.assertEqual(len(set(row["纯初赔30编号"].split("/"))),30)
+                self.assertEqual(sum(map(int,row["纯初赔30胜平负"].split("/"))),30)
+                with self.assertRaises(ValueError):
+                    archive.validate_third(dict(row,三模型对照="未齐"))
             self.assertEqual({r["赛事编号"] for r in csvrows},{"36"})
             self.assertEqual(original,[(r['首选'],r['次选'],r['冷门风险'],r['平局风险']) for r in csvrows])
             bad=files['matches.csv'].replace('冷门风险模型','失效')

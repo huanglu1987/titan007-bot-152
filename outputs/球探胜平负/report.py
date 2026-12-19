@@ -39,7 +39,7 @@ caption{text-align:left;color:#12333a;font-weight:600;padding:8px 0}a{color:#076
 @media(max-width:530px){header{padding:23px 15px 18px}main{padding:0 10px 32px}h1{font-size:25px}header p{font-size:13px}input,select,button{font-size:14px;padding:8px}input{flex-basis:100%}.values{font-size:12px}.grid{grid-template-columns:59px 1fr 68px;gap:12px 8px}.pick{font-size:14px;padding:5px 10px}.tm{font-size:14px}.src{font-size:12px}.more th,.more td{padding:6px 3px;font-size:12px}}
 """
 CSS += """
-details[data-tags~="agree5"]{border-left:5px solid #147a61;background:#f3fcf8}
+details[data-tags~="triple"]{border-left:5px solid #147a61;background:#f3fcf8}
 .consensus{display:inline-block;color:#07563f;background:#d6f4e8;padding:3px 9px;border-radius:6px;font-size:14px}
 """
 JS = """
@@ -55,8 +55,8 @@ function filter(){
 }
 function order(){
  const k=get('order').value;
- const agree=c=>Number(c.dataset.tags.split(' ').includes('agree5'));
- cards.sort((a,b)=>(k==='agree'?agree(b)-agree(a):k==='i'?0:+b.dataset[k]-a.dataset[k])||+a.dataset.i-b.dataset.i);
+ const agree=c=>['triple','pair30','distinct30','incomplete30'].findIndex(t=>c.dataset.tags.split(' ').includes(t));
+ cards.sort((a,b)=>(k==='agree'?agree(a)-agree(b):k==='i'?0:+b.dataset[k]-a.dataset[k])||+a.dataset.i-b.dataset.i);
  list.append(...cards);
 }
 get('q').addEventListener('input',filter);
@@ -249,7 +249,7 @@ def card(i, r, band):
         if flag=="未覆盖":
             lead = f"29.3 {pick}　Top30 未覆盖 · {escape(d['missing'])}"
         else:
-            lead = (f'<b class="consensus">★ 双模型一致 · {pick}</b>' if flag=="一致"
+            lead = (f'29.3 与 Top30 同选 {pick}' if flag=="一致"
                     else f"<em>{bot293.top30.relation(r)} · 29.3 {pick}　Top30 {d['pick']}</em>")
             if d["backup"]:
                 lead += f"<br><b>Top30 次选 {d['backup']}</b>"
@@ -261,7 +261,15 @@ def card(i, r, band):
                      f"<br>强参考 {d['strong']} 场 {d['strong_counts']} · 前两名相对分差 {d['gap']:.2%}")
             notes += (f"<p>双重匹配 Top30 首选 {d['pick']}。匹配库 {d['size']} 场（{d['source']}）。"
                       f"基础5场赛果 {' / '.join(d['results'])}。模式符合至少四项才计入强参考。</p>")
-        hint = lead+"<br>"+hint
+        u = r["pure30"]
+        group = bot293.pure30.group(r)
+        tags.append(("triple","pair30","distinct30","incomplete30")[bot293.pure30.GROUPS.index(group)])
+        badge = f'<b class="consensus">★ 三方一致 · {pick}</b>' if group=="三方一致" else f"<b>{group}</b>"
+        third = ("纯初赔 "+u["pick"]+(" · 次选 "+u["second"] if u["second"] else "")+
+                 " · 30场 "+u["counts"]) if "pick" in u else "纯初赔未覆盖 · "+escape(u["missing"])
+        if "pick" in u:
+            notes += f"<p>纯初赔历史库 {u['size']} 场（{escape(u['source'])}）。相似30场编号 {' / '.join(map(str,u['ids']))}。</p>"
+        hint = badge+"<br>"+third+"<br>"+lead+"<br>"+hint
     if alt != pick:
         hint += "<br><em>分档试验首选 " + alt + (" · 次选 " + alt2 if alt2 else "") + "</em>"
     extra = ""
@@ -352,10 +360,10 @@ def export_html(path, rows, header, generated, issues):
     extra_draws = sum(b[7] == "平局" and r["pick"] != "平局" for r, b in zip(rows, bands))
     over60 = sum(b[6] == "是" for b in bands)
 
-    dual_note = ("<p>29.3 为第一模型，双重匹配 Top30 为第二模型。场数按主胜、平局、客胜排列。"
-                 "三项概率来自29代。Top30 得分不是概率。前两名分差除以总分不超过16%，强参考至少10场且次位占至少三分之一时双选。交叉一致指29.3首选等于Top30次选。两模型一致不代表必胜，分歧由你判断。</p>" if "top30" in rows[0] else "")
-    priority_order = '<option value="agree">★ 双模型一致优先</option>' if "top30" in rows[0] else ""
-    dual_filters = ('<option value="dual30">Top30动态双选</option><option value="cross30">交叉一致</option><option value="split5">两模型分歧</option><option value="agree5">两模型一致</option><option value="missing5">Top30未覆盖</option>' if "top30" in rows[0] else "")
+    dual_note = ("<p>29.3 为第一模型，双重匹配 Top30 为第二模型，纯初赔历史匹配为第三模型。三方一致仅比较三个首选。纯初赔取最近30场等权计票，前两项相差不超过3票且第二项至少9票时双选。场数按主胜、平局、客胜排列。"
+                 "三项概率来自29代。Top30 得分不是概率。前两名分差除以总分不超过16%，强参考至少10场且次位占至少三分之一时双选。交叉一致指29.3首选等于Top30次选。三方一致不代表必胜，分歧由你判断。</p>" if "top30" in rows[0] else "")
+    priority_order = '<option value="agree">★ 三方一致优先</option>' if "top30" in rows[0] else ""
+    dual_filters = ('<option value="triple">★ 三方一致</option><option value="pair30">仅两方一致</option><option value="distinct30">三方各异</option><option value="incomplete30">三模型未齐</option><option value="dual30">Top30动态双选</option><option value="cross30">交叉一致</option><option value="split5">前两模型分歧</option><option value="agree5">前两模型一致</option><option value="missing5">Top30未覆盖</option>' if "top30" in rows[0] else "")
     def options(prefix, ranges):
         return "".join(
             f'<option value="{prefix}{i}">{escape(v)}</option>' for i, v in enumerate(ranges)
