@@ -1,0 +1,33 @@
+name: 五家PRO历史赛果更新
+on:
+  schedule:
+    - cron: '45 2 * * *'
+    - cron: '25 5,16 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: clean5-history
+  cancel-in-progress: false
+jobs:
+  history:
+    if: github.ref == 'refs/heads/main' && github.repository == 'huanglu1987/titan007-bot-152' && github.repository_id == '1497829434'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      TZ: Asia/Shanghai
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - run: python -B -m unittest test_clean5
+      - name: 登记正式午报并补齐已确认赛果
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python -B clean_history.py --save

@@ -1,9 +1,5 @@
 name: 球探34.2独立盲判
 on:
-  workflow_call:
-  schedule:
-    - cron: '11,35,55 4 * * *'
-    - cron: '11 5,12 * * *'
   workflow_dispatch:
 permissions:
   contents: write

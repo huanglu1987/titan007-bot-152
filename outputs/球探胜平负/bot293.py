@@ -2,6 +2,7 @@
 from datetime import datetime
 import numpy as np
 import bot11
+import clean5
 import bot14
 import bot152
 from model import LABELS
@@ -15,7 +16,7 @@ RULE = bot152.RULE
 assess = bot152.assess
 COLUMNS = [*bot14.COLUMNS, "反向复核前首选", "反向复核改选", "变价配对公司数",
            "冷门风险模型", "冷门风险", "冷门方向", "33冷门概率",
-           "平局风险模型", "平局风险", "31.3平局概率", "机会筛选规则", "模拟投入单位"]
+           "平局风险模型", "平局风险", "31.3平局概率", "机会筛选规则", "模拟投入单位", *clean5.COLUMNS]
 
 
 def inputs(rows, x):
@@ -82,6 +83,7 @@ def annotate(rows, policy):
         raise ValueError("不能混用不同赛果版本")
     first = np.array([r['first293'] for r in rows])
     bot11.annotate_choices(rows,policy,first)
+    clean5.attach(rows)
     for r in rows:
         fav = r['fav293']
         if r['favorite'] != (LABELS[fav] if fav>=0 else '并列'):
@@ -96,7 +98,7 @@ def columns(r):
     return [*bot14.columns(r), LABELS[r['prior19']], "是" if r['prior19']!=r['first293'] else "否",
             r['pairs293'], "33",r['cold33'],r['cold_side'],
             "" if r['cold_prob'] is None else f"{r['cold_prob']:.2%}",
-            "31.3",r['draw313'],f"{r['draw_prob']:.2%}",v.get("rule",""),v.get("units","")]
+            "31.3",r['draw313'],f"{r['draw_prob']:.2%}",v.get("rule",""),v.get("units",""),*clean5.columns(r)]
 
 
 def risk_text(r):
@@ -110,7 +112,7 @@ def risk_text(r):
 
 def summary(rows):
     unique = [r for r in rows if r['fav293']>=0]
-    return (f"最低平均初赔唯一 {len(unique)} 场，29.3 首选与其不同 {sum(r['against'] for r in unique)} 场。"
+    return clean5.summary(rows) + (f"最低平均初赔唯一 {len(unique)} 场，29.3 首选与其不同 {sum(r['against'] for r in unique)} 场。"
             f"同向但低赔球队胜率未过半 {sum(r['uncertain'] for r in rows)} 场。"
             f"反向复核改选 {sum(r['first293']!=r['prior19'] for r in rows)} 场。"
             f"33 冷门风险 {sum(r['cold33']=='是' for r in rows)} 场，"

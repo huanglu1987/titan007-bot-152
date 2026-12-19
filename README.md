@@ -1,6 +1,12 @@
 # 球探胜平负 29.3
 
-从 2026-12-18 午报起，手动预测、午报、34.2 复核和临场复核共用 [188 项赛事白名单](league188.json)。按球探赛事编号匹配，至少 5 家有效欧赔。未知编号跳过，已选赛事不另按性别或年龄排除。12 月 17 日原午报不改，后续复核只取名单内已封存的比赛。
+仅预测 [188 项赛事白名单](league188.json) 中至少有 5 家有效欧赔的比赛。Gemini 午晚和临场复核已暂停，保留报价采集。
+
+29.3 和 [五家PRO](https://github.com/huanglu1987/football-predictor-clean/tree/fe008972126a988606cadc4aa042e969c02449eb) 独立并列。五家PRO使用 Bet365、立博、Interwetten、Pinnacle、William Hill 的初赔，随机森林、逻辑回归、XGBoost 权重为 30%、30%、40%。缺任一家时标未覆盖。原模型权重转换为数值数组。结构融合结果仅参与历史匹配。历史赛果不自动改判。
+
+以原库 2,300 场为起点，按 PRO 概率极差、结构融合前两项概率差、融合信心、推荐总分的平方距离及方向组合不一致惩罚 0.1 排序。沿用原程序查询时后两项缺失取零的处理，新记录也以相同查询特征入库。原库编号和新增球探比赛 ID 分列来源。参考样本只有 5 场，不能当作校准胜率。
+
+北京时间 10:45、13:25 和次日 00:25 计划增量更新 reports 分支 clean5-history.json.gz。自 2026-12-18 起按比赛 ID 登记正式午报，跳过试跑。只有已确认常规时间完场、指定初赔齐全且核验早于预测的记录参与后续匹配。未结算场次持续补查，超过十天每周一复查。历史库更新不重新训练权重。
 
 [打开最新午报](https://github.com/huanglu1987/titan007-bot-152/blob/reports/README.md) · [历次报告](https://github.com/huanglu1987/titan007-bot-152/tree/reports) · [运行记录](https://github.com/huanglu1987/titan007-bot-152/actions/workflows/noon.yml)
 

@@ -237,6 +237,16 @@ def card(i, r, band):
         hint += f"<br>低赔球队不胜 {r['no_win']:.1%}　其中输球 {r['loss']:.1%}"
         if r["uncertain"]:
             hint += " · <em>同向但胜率未过半</em>"
+    if "clean5" in r:
+        b,flag,counts,ids,results,*values = bot293.clean5.columns(r)
+        tags.append({"分歧":"split5","一致":"agree5","未覆盖":"missing5"}[flag])
+        other = b+" · "+flag if b else "未覆盖 · "+values[3]
+        hint = f"<b>29.3 {pick}　五家PRO {escape(other)}</b><br>" + hint
+        if b:
+            hint = (f"<em>29.3 {pick}　五家PRO {b} · {flag}</em><br>"
+                    f"历史Top5 胜/平/负 {counts} · 五家PRO概率 {' / '.join(values[:3])}<br>"
+                    +hint.split("<br>",1)[1])
+            notes += f"<p>匹配库 {values[4]} 场（{values[5]}）。相似赛果 {results}，编号 {ids}。</p>"
     if alt != pick:
         hint += "<br><em>分档试验首选 " + alt + (" · 次选 " + alt2 if alt2 else "") + "</em>"
     extra = ""
@@ -327,6 +337,7 @@ def export_html(path, rows, header, generated, issues):
     extra_draws = sum(b[7] == "平局" and r["pick"] != "平局" for r, b in zip(rows, bands))
     over60 = sum(b[6] == "是" for b in bands)
 
+    dual_filters = ('<option value="split5">两模型分歧</option><option value="agree5">两模型一致</option><option value="missing5">五家未覆盖</option>' if "clean5" in rows[0] else "")
     def options(prefix, ranges):
         return "".join(
             f'<option value="{prefix}{i}">{escape(v)}</option>' for i, v in enumerate(ranges)
@@ -339,7 +350,7 @@ def export_html(path, rows, header, generated, issues):
 <h1>{title}</h1><p>共 {count} 场　·　单选 {count - dual} 场　·　双选 {dual} 场　·　双盘齐全且首选不同于低赔项 {different} 场</p><p>首选平局 {draw_first} 场（含平局优先 {moved} 场）　·　次选平局 {draw_second} 场　·　合计含平局 {draw_first + draw_second} 场</p><p>{model_note}</p>{warnings}</header>
 <main><div class="tools"><input id="q" type="search" placeholder="搜索赛事、球队或时间" aria-label="搜索赛事、球队或时间">
 <select id="scope" aria-label="初盘覆盖"><option value="">全部数据</option><option value="ok">双盘齐全</option><option value="less">部分初盘</option><option value="five">恰好 5 家欧赔（{five} 场）</option><option value="six">至少 6 家欧赔（{six} 场）</option></select>
-<select id="tag" aria-label="选项与分歧"><option value="">选项与分歧</option>{opportunity_filters}<option value="withdraw">含平局的比赛</option><option value="move">平局优先</option><option value="drawsecond">平局次选</option><option value="single">只看单选</option><option value="dual">只看双选</option><option value="against">首选不同于低赔</option><option value="uncertain">同向但胜率未过半</option><option value="exclude">低赔未入选</option><option value="changed">选中结果有变化</option><option value="swap">双选只换顺序</option><option value="drop">热门下调</option><option value="form">战绩与低赔分歧</option></select>
+<select id="tag" aria-label="选项与分歧"><option value="">选项与分歧</option>{dual_filters}{opportunity_filters}<option value="withdraw">含平局的比赛</option><option value="move">平局优先</option><option value="drawsecond">平局次选</option><option value="single">只看单选</option><option value="dual">只看双选</option><option value="against">首选不同于低赔</option><option value="uncertain">同向但胜率未过半</option><option value="exclude">低赔未入选</option><option value="changed">选中结果有变化</option><option value="swap">双选只换顺序</option><option value="drop">热门下调</option><option value="form">战绩与低赔分歧</option></select>
 <select id="pick" aria-label="按首选筛选"><option value="">全部首选</option><option>主胜</option><option>平局</option><option>客胜</option></select>
 <select id="order" aria-label="排序"><option value="i">开赛时间</option><option value="peak">首选概率从高到低</option><option value="draw">平局概率从高到低</option><option value="risk">低赔项下调最多</option><option value="gap">前两项差距最大优先</option></select>
 <select id="price" aria-label="低赔绝对值"><option value="">低赔绝对值</option>{options("px", PRICE_BANDS)}<option value="absent">无欧赔</option></select>

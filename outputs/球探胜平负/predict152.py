@@ -179,7 +179,7 @@ def main(query, league="", refresh=False, *, backend=bot152):
     print(p.market_counts(out))
     if any("未取到" in s for r in out for s in r["notes"]):
         print("部分初盘页面未取到，明细见结果文件。")
-    p.print_table(out if len(out) <= 50 else p.highlights(out, 25))
+    (backend.clean5.table if hasattr(backend,"clean5") else p.print_table)(out if len(out) <= 50 else p.highlights(out, 25))
     if len(out) > 50:
         print(
             f"此处优先展示选平、双选及分歧场次，最多 25 场。完整 {len(out)} 场均已写入文件。"

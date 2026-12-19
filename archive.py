@@ -134,6 +134,12 @@ def prepare(day, folder, total, source, notes=()):
         status.update(upset_model="33", draw_model="31.3", opportunity_model="15.2")
         lines += [f"**33 冷门风险 {sum(r['冷门风险']=='是' for r in rows)} 场，31.3 平局风险 {sum(r['平局风险']=='是' for r in rows)} 场。** "
                   "两项可同时提示，不改变首选、次选。模拟方向沿用 15.2。", ""]
+    duo = bool(rows and "五家PRO首选" in rows[0])
+    if duo:
+        flags = [r["双模型对照"] for r in rows]
+        status.update(parallel="五家PRO",agree=flags.count("一致"),split=flags.count("分歧"),missing=flags.count("未覆盖"))
+        lines += [f"**29.3 与五家PRO**　首选一致 {status['agree']} 场，分歧 {status['split']} 场，未覆盖 {status['missing']} 场。",
+                  "次选及风险提示沿用原模型。历史Top5为相似比赛的主胜/平局/客胜场数，由你选择采用哪一项。", ""]
     files["status.json"] = json.dumps(status, ensure_ascii=False, indent=2) + "\n"
     for note in notes:
         lines.extend([safe(note), ""])
@@ -144,6 +150,8 @@ def prepare(day, folder, total, source, notes=()):
         if model == VERSION:
             columns += ["33 冷门风险","31.3 平局风险"]
         columns += ["主胜","平局","客胜","欧赔家数","模拟方向"]
+        if duo:
+            columns[4:6] = ["29.3首选","五家PRO首选","对照","历史Top5胜/平/负","29.3次选"]
         lines.extend(["|"+"|".join(columns)+"|", "|"+"---|"*len(columns)])
         for r in rows:
             fields = [r["开赛时间(北京)"][5:], r["赛事"], r["主队"], r["客队"], r["首选"],
@@ -151,6 +159,8 @@ def prepare(day, folder, total, source, notes=()):
             if model == VERSION:
                 cold = r["冷门方向"]+" "+r["33冷门概率"] if r["冷门风险"]=="是" else ("不适用" if r["冷门风险"]=="不适用" else "—")
                 fields[6:6] = [cold, r["31.3平局概率"] if r["平局风险"]=="是" else "—"]
+            if duo:
+                fields[5:5] = [r["五家PRO首选"] or ("缺 "+r["五家缺项"]),r["双模型对照"],r["历史Top5胜平负"] or "—"]
             lines.append("|" + "|".join(map(safe, fields)) + "|")
     else:
         lines.append(files["empty.txt"])

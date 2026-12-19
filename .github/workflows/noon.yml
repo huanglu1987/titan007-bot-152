@@ -36,7 +36,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install --disable-pip-version-check -r requirements.txt
-      - run: python -B test_combo.py
+      - run: python -B -m unittest test_combo test_clean5
   report:
     if: inputs.verify_only != true && github.ref == 'refs/heads/main' && github.repository == 'huanglu1987/titan007-bot-152' && github.repository_id == '1497829434'
     runs-on: ubuntu-24.04
@@ -88,7 +88,3 @@ jobs:
           path: bundle/
           if-no-files-found: error
           retention-days: 7
-  seal:
-    needs: report
-    if: success() && inputs.trial != true && inputs.verify_only != true
-    uses: ./.github/workflows/review342.yml
