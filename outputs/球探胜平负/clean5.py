@@ -80,11 +80,13 @@ def ledger():
     import gzip, json, httpx
     from predict import CACHE, cache_put
     cache = CACHE/"clean5-settled.json"
-    url = "https://raw.githubusercontent.com/huanglu1987/titan007-bot-152/reports/clean5-history.json.gz"
+    url = "https://raw.githubusercontent.com/huanglu1987/titan007-bot-152/refs/heads/reports/clean5-history.json.gz"
     try:
         data = httpx.get(url,timeout=8).raise_for_status().content
         db = json.loads(gzip.decompress(data))
         rows = [r for r in db["games"].values() if "result" in r and "pair" in r]
+        if any("x15" not in r for r in rows):
+            raise ValueError("旧版历史缺少纯初赔特征")
         cache_put(cache,rows)
         return rows,"在线"
     except Exception as exc:
