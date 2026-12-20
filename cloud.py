@@ -1,4 +1,4 @@
-"""仅在本机未成功归档时运行 29.3 午报，试跑不登记正式日期。"""
+"""仅在本机未成功归档时运行 57L 午报，试跑不登记正式日期。"""
 import os
 import sys
 from contextlib import redirect_stdout

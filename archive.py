@@ -106,6 +106,8 @@ def validate(day, table, page, expected):
         raise ValueError("重复比赛")
     start = datetime.combine(day, datetime.min.time()).replace(hour=12)
     for r in records:
+        if day >= date(2026,12,21) and r.get("57L首选") not in ("主胜","平局","客胜"):
+            raise ValueError("缺少57L正式首选")
         if day >= date(2026,12,18) and r.get("赛事编号") not in LEAGUES:
             raise ValueError("不在赛事白名单")
         at = datetime.fromisoformat(r["开赛时间(北京)"])
@@ -179,6 +181,12 @@ def prepare(day, folder, total, source, notes=(), *, previous=()):
     lines = [f"# 球探胜平负 · {source} · {day}", "",
              f"北京时间 {day} 12:00 至 {end} 12:00 前。模型 {model}，{scope}。",
              "", f"**{total} 场**，单选 {total-dual} 场，双选 {dual} 场。首选由模型决定，概率为原始输出。", ""]
+    primary = bool(rows and "57L首选" in rows[0])
+    if primary or day >= date(2026,12,21):
+        status["primary_model"]="57L"
+        lines[2] = f"北京时间 {day} 12:00 至 {end} 12:00 前。{scope}。"
+        counts57 = "、".join(f"{k} {sum(r['57L首选']==k for r in rows)} 场" for k in ("主胜","平局","客胜"))
+        lines[4] = f"**57L 正式首选 · {total} 场**　{counts57}。其余三模型为对照，概率和次选沿用原模型。"
     if model == VERSION:
         status.update(upset_model="33", draw_model="31.3", opportunity_model="15.2")
         lines += [f"**33 冷门风险 {sum(r['冷门风险']=='是' for r in rows)} 场，31.3 平局风险 {sum(r['平局风险']=='是' for r in rows)} 场。** "
@@ -231,6 +239,8 @@ def prepare(day, folder, total, source, notes=(), *, previous=()):
                 rows=sorted(rows,key=lambda r:(GROUPS.index(r["三模型对照"]),r["开赛时间(北京)"]))
             else:
                 rows = sorted(rows,key=lambda r:(r["双模型对照"]!="一致",r["开赛时间(北京)"]))
+        if primary:
+            columns.insert(4,"57L正式首选")
         lines.extend(["|"+"|".join(columns)+"|", "|"+"---|"*len(columns)])
         for r in rows:
             fields = [r["开赛时间(北京)"][5:], r["赛事"], r["主队"], r["客队"], r["首选"],
@@ -254,6 +264,8 @@ def prepare(day, folder, total, source, notes=(), *, previous=()):
             fields = list(map(safe,fields))
             if triple and r["三模型对照"]=="三方一致":
                 fields[7]="**★ 三方一致**"
+            if primary:
+                fields.insert(4,"**"+r["57L首选"]+"**")
             lines.append("|" + "|".join(fields) + "|")
     else:
         lines.append(files["empty.txt"])

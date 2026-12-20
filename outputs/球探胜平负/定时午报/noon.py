@@ -123,6 +123,8 @@ def collect(start, end, preparing):
             continue
         if r.get("model_version") != outcome_model(start).VERSION or r.get("outcome_version") != outcome_model(start).VERSION:
             continue
+        if start >= datetime(2026,12,21) and not r.get("final57"):
+            continue
         omitted.pop(sid, None)
         if sid in live:
             if identity(r) == identity(live[sid]):
@@ -223,6 +225,8 @@ def publish(rows, start, end, issues, exclude, missed, *, previous=()):
         valid(r, start, end) and r.get("model_version") == backend.VERSION for r in rows
     ):
         raise ValueError("比赛编号或开球时间异常，未发布")
+    if start >= datetime(2026,12,21) and not all(r.get("final57") in ("主胜","平局","客胜") for r in rows):
+        raise ValueError("57L 正式首选不完整，停止发布")
     policy = json.loads((p.DIR / "model.json").read_text())["policy"]
     backend.annotate(rows, policy)
     time = p.now()
@@ -270,6 +274,9 @@ def publish(rows, start, end, issues, exclude, missed, *, previous=()):
                     [p.csv_safe(r[k]) for k in ["sid", "at", "league", "home", "away"]]
                 )
         print("未留存的场次清单", other)
+    if "final57" in rows[0]:
+        from final57 import display
+        display(rows)
     n = len(rows)
     dual = sum(bool(r["second"]) for r in rows)
     print(

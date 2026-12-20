@@ -36,7 +36,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install --disable-pip-version-check -r requirements.txt
-      - run: python -B -m unittest test_combo test_clean5
+      - run: python -B -m unittest test_combo test_clean5 test_final57
   report:
     if: inputs.verify_only != true && github.ref == 'refs/heads/main' && github.repository == 'huanglu1987/titan007-bot-152' && github.repository_id == '1497829434'
     runs-on: ubuntu-24.04
@@ -70,7 +70,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python archive.py check
       - if: steps.second.outputs.run == 'true'
-        name: 球探 29.3、双重匹配 Top30、纯初赔预测及 33、31.3 风险提示
+        name: 球探 57L 正式首选及 29.3、双重匹配 Top30、纯初赔预测及 33、31.3 风险提示
         env:
           REPORT_DAY: ${{ steps.second.outputs.day }}
         run: python -u cloud.py

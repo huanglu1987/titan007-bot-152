@@ -297,7 +297,7 @@ def card(i, r, band):
     return f"""<details data-i="{i}" data-peak="{r["probs"][("主胜", "平局", "客胜").index(pick)]:.8f}" data-draw="{r["probs"][1]:.8f}" data-gap="{r["gap"]:.8f}" data-text="{key}" data-pick="{pick}" data-scope="{scope}" data-odds="{'five' if e == 5 else 'six' if e >= 6 else 'few'}" data-tags="{" ".join(tags)}" data-risk="{risk:.8f}">
     <summary class="grid">
     <div class="time">{r["at"][11:]}<small>{r["at"][5:10]}</small></div>
-    <div class="tm">{home}<i>对</i>{away}<small>{league}{neutral}</small></div>
+    <div class="tm">{("<b>57L · "+escape(r["final57"])+"</b><br>") if "final57" in r else ""}{home}<i>对</i>{away}<small>{league}{neutral}</small></div>
     <div class="dist"><div class="values">{pct}</div><div class="bar">{bars}</div><div class="signal">{hint}</div></div>
     <strong class="pick {cls} {dual}">{pick}{secondary}</strong>
     <div class="src{warn}">{r["quality"]}<small>欧 {e} · 亚 {a}</small></div></summary>
@@ -360,7 +360,7 @@ def export_html(path, rows, header, generated, issues):
     extra_draws = sum(b[7] == "平局" and r["pick"] != "平局" for r, b in zip(rows, bands))
     over60 = sum(b[6] == "是" for b in bands)
 
-    dual_note = ("<p>29.3 为第一模型，双重匹配 Top30 为第二模型，纯初赔历史匹配为第三模型。三方一致仅比较三个首选。纯初赔取最近30场等权计票，前两项相差不超过3票且第二项至少9票时双选。场数按主胜、平局、客胜排列。"
+    dual_note = ("<p>旧三模型对照中，29.3 为第一模型，双重匹配 Top30 为第二模型，纯初赔历史匹配为第三模型。三方一致仅比较三个首选。纯初赔取最近30场等权计票，前两项相差不超过3票且第二项至少9票时双选。场数按主胜、平局、客胜排列。"
                  "三项概率来自29代。Top30 得分不是概率。前两名分差除以总分不超过16%，强参考至少10场且次位占至少三分之一时双选。交叉一致指29.3首选等于Top30次选。三方一致不代表必胜，分歧由你判断。</p>" if "top30" in rows[0] else "")
     priority_order = '<option value="agree">★ 三方一致优先</option>' if "top30" in rows[0] else ""
     dual_filters = ('<option value="triple">★ 三方一致</option><option value="pair30">仅两方一致</option><option value="distinct30">三方各异</option><option value="incomplete30">三模型未齐</option><option value="dual30">Top30动态双选</option><option value="cross30">交叉一致</option><option value="split5">前两模型分歧</option><option value="agree5">前两模型一致</option><option value="missing5">Top30未覆盖</option>' if "top30" in rows[0] else "")
@@ -369,11 +369,15 @@ def export_html(path, rows, header, generated, issues):
             f'<option value="{prefix}{i}">{escape(v)}</option>' for i, v in enumerate(ranges)
         )
 
+    primary = ""
+    if "final57" in rows[0]:
+        import final57
+        primary = final57.html_summary(rows)
     html = f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>球探胜平负 · {title}</title><style>{CSS}</style></head>
-<body><header><div class="over">球探胜平负　 /　赛前预测　·　模型 {escape(str(rows[0]["model_version"]))}</div>
-<h1>{title}</h1><p>共 {count} 场　·　单选 {count - dual} 场　·　双选 {dual} 场　·　双盘齐全且首选不同于低赔项 {different} 场</p><p>首选平局 {draw_first} 场（含平局优先 {moved} 场）　·　次选平局 {draw_second} 场　·　合计含平局 {draw_first + draw_second} 场</p><p>{model_note}</p>{warnings}</header>
+<body><header><div class="over">球探胜平负　 /　赛前预测　·　{"正式首选 57L　·　对照 " if primary else "模型 "}{escape(str(rows[0]["model_version"]))}</div>
+<h1>{title}</h1>{primary}<p>共 {count} 场　·　单选 {count - dual} 场　·　双选 {dual} 场　·　双盘齐全且首选不同于低赔项 {different} 场</p><p>首选平局 {draw_first} 场（含平局优先 {moved} 场）　·　次选平局 {draw_second} 场　·　合计含平局 {draw_first + draw_second} 场</p><p>{model_note}</p>{warnings}</header>
 <main><div class="tools"><input id="q" type="search" placeholder="搜索赛事、球队或时间" aria-label="搜索赛事、球队或时间">
 <select id="scope" aria-label="初盘覆盖"><option value="">全部数据</option><option value="ok">双盘齐全</option><option value="less">部分初盘</option><option value="five">恰好 5 家欧赔（{five} 场）</option><option value="six">至少 6 家欧赔（{six} 场）</option></select>
 <select id="tag" aria-label="选项与分歧"><option value="">选项与分歧</option>{dual_filters}{opportunity_filters}<option value="withdraw">含平局的比赛</option><option value="move">平局优先</option><option value="drawsecond">平局次选</option><option value="single">只看单选</option><option value="dual">只看双选</option><option value="against">首选不同于低赔</option><option value="uncertain">同向但胜率未过半</option><option value="exclude">低赔未入选</option><option value="changed">选中结果有变化</option><option value="swap">双选只换顺序</option><option value="drop">热门下调</option><option value="form">战绩与低赔分歧</option></select>
@@ -381,11 +385,11 @@ def export_html(path, rows, header, generated, issues):
 <select id="order" aria-label="排序">{priority_order}<option value="i">开赛时间</option><option value="peak">首选概率从高到低</option><option value="draw">平局概率从高到低</option><option value="risk">低赔项下调最多</option><option value="gap">前两项差距最大优先</option></select>
 <select id="price" aria-label="低赔绝对值"><option value="">低赔绝对值</option>{options("px", PRICE_BANDS)}<option value="absent">无欧赔</option></select>
 <select id="distance" aria-label="次低减最低"><option value="">次低减最低</option>{options("dx", DIST_BANDS)}<option value="absent">无欧赔</option></select>
-<select id="trial" aria-label="分档对照"><option value="">分档对照</option><option value="over60">正式首选概率 ≥60%（{over60} 场）</option><option value="extradraw">试验新增首平（{extra_draws} 场）</option><option value="trialdraw">试验首选平局</option><option value="trialchange">试验首选有变化</option></select>
+<select id="trial" aria-label="分档对照"><option value="">分档对照</option><option value="over60">对照首选概率 ≥60%（{over60} 场）</option><option value="extradraw">试验新增首平（{extra_draws} 场）</option><option value="trialdraw">试验首选平局</option><option value="trialchange">试验首选有变化</option></select>
 <button id="reset" type="button">重置</button></div>
 <div class="explain"><b>至少 5 家有效欧赔 {five + six} 场</b>　恰好 5 家 {five} 场　双盘齐全 {full} 场　只有标出次选的比赛才是双选。</div>
 <div class="explain"><b>双盘齐全的比赛中</b>　低赔未入选 {excluded} 场　保留低赔但改选高赔项 {replaced} 场　双选只换顺序 {swapped} 场</div>
-<div class="explain">正式首选概率 ≥60% 共 {over60} 场。分档试验另有 {extra_draws} 场改选平局。试验结果单独列示，不加入正式选项。赔率差距为次低平均初赔减去最低平均初赔。</div>
+<div class="explain">对照首选概率 ≥60% 共 {over60} 场。分档试验另有 {extra_draws} 场改选平局。试验结果单独列示，不加入正式选项。赔率差距为次低平均初赔减去最低平均初赔。</div>
 <span id="visible" aria-live="polite"></span>
 <section id="list">{cards}</section>
 <footer>{dual_note}<strong>怎么看这份预测</strong>
