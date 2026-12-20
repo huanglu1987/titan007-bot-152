@@ -97,7 +97,7 @@ def safe(s):
         {"|": "｜", "@": "＠", "[": "［", "]": "］", "*": "＊", "\x60": "｀", "\\": "＼"}))
 
 
-FUSION57 = ("57L主胜概率","57L平局概率","57L客胜概率")
+BALANCED_PROBS = ("均衡版主胜概率","均衡版平局概率","均衡版客胜概率")
 
 def validate(day, table, page, expected):
     from t15_scope import LEAGUES
@@ -108,17 +108,17 @@ def validate(day, table, page, expected):
         raise ValueError("重复比赛")
     start = datetime.combine(day, datetime.min.time()).replace(hour=12)
     for r in records:
-        if day >= date(2026,12,21) and r.get("57L首选") not in ("主胜","平局","客胜"):
-            raise ValueError("缺少57L正式首选")
-        if day >= date(2026,12,21) or "57L首选" in r:
-            probs=[r.get(k,"") for k in FUSION57]
+        if day >= date(2026,12,21) and r.get("均衡版首选") not in ("主胜","平局","客胜"):
+            raise ValueError("缺少均衡版正式首选")
+        if day >= date(2026,12,21) or "均衡版首选" in r:
+            probs=[r.get(k,"") for k in BALANCED_PROBS]
             if not all(re.fullmatch(r"[0-9]{1,3}\.[0-9]%",s) for s in probs):
-                raise ValueError("缺少57L融合概率")
+                raise ValueError("缺少均衡版融合概率")
             units=[int(s[:-1].replace(".","")) for s in probs]
             labels=("主胜","平局","客胜")
-            peak=r.get("57L概率最高项")
+            peak=r.get("均衡版概率最高项")
             if sum(units)!=1000 or peak not in labels or units[labels.index(peak)]!=max(units):
-                raise ValueError("57L融合概率或最高项异常")
+                raise ValueError("均衡版融合概率或最高项异常")
         if day >= date(2026,12,18) and r.get("赛事编号") not in LEAGUES:
             raise ValueError("不在赛事白名单")
         at = datetime.fromisoformat(r["开赛时间(北京)"])
@@ -192,12 +192,12 @@ def prepare(day, folder, total, source, notes=(), *, previous=()):
     lines = [f"# 球探胜平负 · {source} · {day}", "",
              f"北京时间 {day} 12:00 至 {end} 12:00 前。模型 {model}，{scope}。",
              "", f"**{total} 场**，单选 {total-dual} 场，双选 {dual} 场。首选由模型决定，概率为原始输出。", ""]
-    primary = bool(rows and "57L首选" in rows[0])
+    primary = bool(rows and "均衡版首选" in rows[0])
     if primary or day >= date(2026,12,21):
-        status["primary_model"]="57L"
+        status["primary_model"]="均衡版"
         lines[2] = f"北京时间 {day} 12:00 至 {end} 12:00 前。{scope}。"
-        counts57 = "、".join(f"{k} {sum(r['57L首选']==k for r in rows)} 场" for k in ("主胜","平局","客胜"))
-        lines[4] = f"**57L 正式首选 · {total} 场**　{counts57}。57L 融合概率依次为主胜、平局、客胜，◆ 表示首选与最高概率项不同。其余三模型仅供对照。"
+        counts57 = "、".join(f"{k} {sum(r['均衡版首选']==k for r in rows)} 场" for k in ("主胜","平局","客胜"))
+        lines[4] = f"**均衡版 正式首选 · {total} 场**　{counts57}。均衡版 融合概率依次为主胜、平局、客胜，◆ 表示首选与最高概率项不同。其余三模型仅供对照。"
     if model == VERSION:
         status.update(upset_model="33", draw_model="31.3", opportunity_model="15.2")
         lines += [f"**33 冷门风险 {sum(r['冷门风险']=='是' for r in rows)} 场，31.3 平局风险 {sum(r['平局风险']=='是' for r in rows)} 场。** "
@@ -251,7 +251,7 @@ def prepare(day, folder, total, source, notes=(), *, previous=()):
             else:
                 rows = sorted(rows,key=lambda r:(r["双模型对照"]!="一致",r["开赛时间(北京)"]))
         if primary:
-            columns[4:4]=["57L正式首选",*FUSION57]
+            columns[4:4]=["均衡版正式首选",*BALANCED_PROBS]
         lines.extend(["|"+"|".join(columns)+"|", "|"+"---|"*len(columns)])
         for r in rows:
             fields = [r["开赛时间(北京)"][5:], r["赛事"], r["主队"], r["客队"], r["首选"],
@@ -276,8 +276,8 @@ def prepare(day, folder, total, source, notes=(), *, previous=()):
             if triple and r["三模型对照"]=="三方一致":
                 fields[7]="**★ 三方一致**"
             if primary:
-                mark=" ◆" if r["57L首选"]!=r["57L概率最高项"] else ""
-                fields[4:4]=["**"+r["57L首选"]+mark+"**",*[r[k] for k in FUSION57]]
+                mark=" ◆" if r["均衡版首选"]!=r["均衡版概率最高项"] else ""
+                fields[4:4]=["**"+r["均衡版首选"]+mark+"**",*[r[k] for k in BALANCED_PROBS]]
             lines.append("|" + "|".join(fields) + "|")
     else:
         lines.append(files["empty.txt"])

@@ -98,8 +98,8 @@ def export_csv(path, rows, generated, *, backend=bot152):
             reader = csv.reader(src)
             writer = csv.writer(dst)
             header = next(reader)
-            active = "final57" in rows[0]
-            prefix = ["57L首选","57L主胜概率","57L平局概率","57L客胜概率","57L概率最高项"] if active else []
+            active = "balanced" in rows[0]
+            prefix = ["均衡版首选","均衡版主胜概率","均衡版平局概率","均衡版客胜概率","均衡版概率最高项"] if active else []
             writer.writerow(prefix + header + backend.COLUMNS + ["赛事编号"])
             for values, row in zip(reader, rows, strict=True):
                 if int(values[header.index("比赛ID")]) != row["sid"]:
@@ -107,7 +107,7 @@ def export_csv(path, rows, generated, *, backend=bot152):
                 ext = backend.columns(row)
                 if len(ext) != len(backend.COLUMNS):
                     raise ValueError("模型导出字段不一致")
-                writer.writerow(([row["final57"],*row["fusion57"],row["peak57"]] if active else []) + values + [p.csv_safe(v) for v in ext] + [str(row["lg"])])
+                writer.writerow(([row["balanced"],*row["fusionBal"],row["peakBal"]] if active else []) + values + [p.csv_safe(v) for v in ext] + [str(row["lg"])])
 
 
 def draw_summary(rows, *, backend=bot152):
@@ -183,7 +183,7 @@ def main(query, league="", refresh=False, *, backend=bot152):
 
     report_file = file.with_suffix(".html")
     export_html(report_file, out, header, generated, issues + history_issues)
-    if "final57" in out[0]:
+    if "balanced" in out[0]:
         from final57 import display
         display(out)
     counts = Counter(r["quality"] for r in out)

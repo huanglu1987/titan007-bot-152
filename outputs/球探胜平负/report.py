@@ -297,8 +297,8 @@ def card(i, r, band):
     return f"""<details data-i="{i}" data-peak="{r["probs"][("主胜", "平局", "客胜").index(pick)]:.8f}" data-draw="{r["probs"][1]:.8f}" data-gap="{r["gap"]:.8f}" data-text="{key}" data-pick="{pick}" data-scope="{scope}" data-odds="{'five' if e == 5 else 'six' if e >= 6 else 'few'}" data-tags="{" ".join(tags)}" data-risk="{risk:.8f}">
     <summary class="grid">
     <div class="time">{r["at"][11:]}<small>{r["at"][5:10]}</small></div>
-    <div class="tm">{("<b>57L · "+escape(r["final57"])+(" ◆" if r["peak57"]!=r["final57"] else "")+"</b><small>胜 / 平 / 负 "+" / ".join(r["fusion57"])+"</small>") if "final57" in r else ""}{home}<i>对</i>{away}<small>{league}{neutral}</small></div>
-    <div class="dist">{"<small>29.3 对照概率</small>" if "final57" in r else ""}<div class="values">{pct}</div><div class="bar">{bars}</div><div class="signal">{hint}</div></div>
+    <div class="tm">{("<b>均衡版 · "+escape(r["balanced"])+(" ◆" if r["peakBal"]!=r["balanced"] else "")+"</b><small>胜 / 平 / 负 "+" / ".join(r["fusionBal"])+"</small>") if "balanced" in r else ""}{home}<i>对</i>{away}<small>{league}{neutral}</small></div>
+    <div class="dist">{"<small>29.3 对照概率</small>" if "balanced" in r else ""}<div class="values">{pct}</div><div class="bar">{bars}</div><div class="signal">{hint}</div></div>
     <strong class="pick {cls} {dual}">{pick}{secondary}</strong>
     <div class="src{warn}">{r["quality"]}<small>欧 {e} · 亚 {a}</small></div></summary>
     <section class="more">{comparisons(r)}{extra}<div class="tables"><div>{price_table(r, "eu")}</div>
@@ -370,13 +370,13 @@ def export_html(path, rows, header, generated, issues):
         )
 
     primary = ""
-    if "final57" in rows[0]:
+    if "balanced" in rows[0]:
         import final57
         primary = final57.html_summary(rows)
     html = f"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>球探胜平负 · {title}</title><style>{CSS}</style></head>
-<body><header><div class="over">球探胜平负　 /　赛前预测　·　{"正式首选 57L　·　对照 " if primary else "模型 "}{escape(str(rows[0]["model_version"]))}</div>
+<body><header><div class="over">球探胜平负　 /　赛前预测　·　{"正式首选 均衡版　·　对照 " if primary else "模型 "}{escape(str(rows[0]["model_version"]))}</div>
 <h1>{title}</h1>{primary}<p>共 {count} 场　·　单选 {count - dual} 场　·　双选 {dual} 场　·　双盘齐全且首选不同于低赔项 {different} 场</p><p>首选平局 {draw_first} 场（含平局优先 {moved} 场）　·　次选平局 {draw_second} 场　·　合计含平局 {draw_first + draw_second} 场</p><p>{model_note}</p>{warnings}</header>
 <main><div class="tools"><input id="q" type="search" placeholder="搜索赛事、球队或时间" aria-label="搜索赛事、球队或时间">
 <select id="scope" aria-label="初盘覆盖"><option value="">全部数据</option><option value="ok">双盘齐全</option><option value="less">部分初盘</option><option value="five">恰好 5 家欧赔（{five} 场）</option><option value="six">至少 6 家欧赔（{six} 场）</option></select>

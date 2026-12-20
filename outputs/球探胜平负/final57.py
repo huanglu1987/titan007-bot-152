@@ -267,7 +267,8 @@ def infer(rows,extra=()):
     x['low']=low.round(6)
     x['age']=arr[2][:,0]
     h,e=buildseq(x,extra)
-    q,v,y=evidence55(x,arr,neural(h,e,w))
+    net=neural(h,e,w)
+    q,v,y=evidence55(x,arr,net)
     a=np.clip((v-w['mean55'])/w['std55'],-3,3)
     log=np.log(q)+a@w['W']+w['bias']
     x['55C']=roles(x,log+a@w['delta']-[w['price'],0,0]).argmax(1)
@@ -285,6 +286,8 @@ def infer(rows,extra=()):
     x[P]=blind(g,w)
     x[['g47','g48','g53']]=g[['g47','g48','g53']]
     x['57L']=select(x,w)
+    import balanced
+    balanced.apply(x,arr,net[:,6:])
     return x
 
 LABELS=('主胜','平局','客胜')
@@ -321,26 +324,28 @@ def noon_inputs(rows, cache):
 
 def attach(rows,hist,cache):
     result=infer(noon_inputs(rows,cache),hist)
-    for r,sid,k,q in zip(rows,result.sid,result['57L'],result[PROB].values,strict=True):
+    from balanced import PROBS
+    for r,sid,k,q,base in zip(rows,result.sid,result['均衡版'],result[PROBS].values,result['57L'],strict=True):
         if r['sid']!=sid or k not in (0,1,2):
             raise ValueError('57L 结果错位')
-        r['final57']=LABELS[k]
-        r['fusion57']=percent57(q)
-        r['peak57']=LABELS[int(np.argmax(q))]
+        r['final57']=LABELS[base]
+        r['balanced']=LABELS[k]
+        r['fusionBal']=percent57(q)
+        r['peakBal']=LABELS[int(np.argmax(q))]
 
 def display(rows):
-    print("57L 正式首选",len(rows),"场","、".join(f"{k} {sum(r['final57']==k for r in rows)} 场" for k in LABELS))
-    print('57L 融合概率按主胜 / 平局 / 客胜排列。◆ 表示首选与最高概率项不同。')
+    print("均衡版 正式首选",len(rows),"场","、".join(f"{k} {sum(r['balanced']==k for r in rows)} 场" for k in LABELS))
+    print('均衡版 融合概率按主胜 / 平局 / 客胜排列。◆ 表示首选与最高概率项不同。')
     for r in sorted(rows,key=lambda r:r['at']):
-        print(r['at'],r['league'],r['home'],'vs',r['away'],'｜',' / '.join(r['fusion57']),'→',r['final57'],'◆' if r['peak57']!=r['final57'] else '')
-    print("以下为旧三模型与风险对照，下方三模型的概率与次选不属于 57L。")
+        print(r['at'],r['league'],r['home'],'vs',r['away'],'｜',' / '.join(r['fusionBal']),'→',r['balanced'],'◆' if r['peakBal']!=r['balanced'] else '')
+    print("以下为旧三模型与风险对照，下方三模型的概率与次选不属于 均衡版。")
 
 def html_summary(rows):
     from html import escape
-    counts="、".join(f"{k} {sum(r['final57']==k for r in rows)} 场" for k in LABELS)
-    body=''.join(f"<tr><td>{escape(r['at'][5:])}</td><td>{escape(r['league'])}</td><td>{escape(r['home'])} vs {escape(r['away'])}</td><td>{' / '.join(r['fusion57'])}</td><td><b>{escape(r['final57'])}{' ◆' if r['peak57']!=r['final57'] else ''}</b></td></tr>" for r in sorted(rows,key=lambda r:r['at']))
-    return (f'<h2>57L 正式首选 · {len(rows)} 场</h2><p>{counts}。◆ 表示复核后首选与融合概率最高项不同。</p>'
+    counts="、".join(f"{k} {sum(r['balanced']==k for r in rows)} 场" for k in LABELS)
+    body=''.join(f"<tr><td>{escape(r['at'][5:])}</td><td>{escape(r['league'])}</td><td>{escape(r['home'])} vs {escape(r['away'])}</td><td>{' / '.join(r['fusionBal'])}</td><td><b>{escape(r['balanced'])}{' ◆' if r['peakBal']!=r['balanced'] else ''}</b></td></tr>" for r in sorted(rows,key=lambda r:r['at']))
+    return (f'<h2>均衡版 正式首选 · {len(rows)} 场</h2><p>{counts}。◆ 表示复核后首选与融合概率最高项不同。</p>'
             '<div style="max-height:54vh;overflow:auto"><table style="width:100%;color:inherit;text-align:left">'
-            '<thead><tr><th>北京时间</th><th>赛事</th><th>主队 vs 客队</th><th>主胜 / 平局 / 客胜</th><th>57L</th></tr></thead>'
+            '<thead><tr><th>北京时间</th><th>赛事</th><th>主队 vs 客队</th><th>主胜 / 平局 / 客胜</th><th>均衡版</th></tr></thead>'
             f'<tbody>{body}</tbody></table></div><h2>三模型对照</h2>'
-            '<p>以下筛选、概率、双选和一致性均为原三模型对照，不改变上表的 57L 正式首选。</p>')
+            '<p>以下筛选、概率、双选和一致性均为原三模型对照，不改变上表的 均衡版 正式首选。</p>')

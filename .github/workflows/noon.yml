@@ -70,7 +70,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python archive.py check
       - if: steps.second.outputs.run == 'true'
-        name: 球探 57L 正式首选及 29.3、双重匹配 Top30、纯初赔预测及 33、31.3 风险提示
+        name: 球探 均衡版 正式首选及 29.3、双重匹配 Top30、纯初赔预测及 33、31.3 风险提示
         env:
           REPORT_DAY: ${{ steps.second.outputs.day }}
         run: python -u cloud.py

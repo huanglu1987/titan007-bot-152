@@ -69,7 +69,11 @@ def grade(day, rows, finals):
         h,a=next(iter(pairs))
         settled.append((r,PICKS[0 if h>a else 2 if h<a else 1]))
     lines=[title, f"预测 {len(rows)} 场，已结算 {len(settled)} 场，待核 {len(rows)-len(settled)} 场。待核和未覆盖不计入准确率。"]
-    if "57L首选" in rows[0]:
+    if "均衡版首选" in rows[0]:
+        if any(r.get("均衡版首选") not in PICKS for r in rows):
+            raise ValueError("均衡版 预测记录不完整")
+        lines.append("均衡版 正式首选 "+metric(sum(r["均衡版首选"]==t for r,t in settled),len(settled))+"。")
+    elif "57L首选" in rows[0]:
         if any(r.get("57L首选") not in PICKS for r in rows):
             raise ValueError("57L 预测记录不完整")
         lines.append("57L 正式首选 "+metric(sum(r["57L首选"]==t for r,t in settled),len(settled))+"。")

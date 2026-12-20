@@ -22,27 +22,29 @@ class Formal57(unittest.TestCase):
              patch.object(p,'RESULTS',Path(tmp)):
             rows,_,tm=predict152.forecast(fixtures,backend=bot293,noon=True)
             self.assertEqual(len(rows),6)
-            picks=[r['final57'] for r in rows]
-            self.assertEqual(picks,['平局','平局','客胜','主胜','客胜','主胜'])
+            picks=[r['balanced'] for r in rows]
+            self.assertEqual([r['final57'] for r in rows],['平局','平局','客胜','主胜','客胜','主胜'])
+            self.assertTrue(all(r['balanced'] in (r['final57'],'平局') for r in rows))
+            self.assertEqual(picks,['平局','平局','平局','主胜','平局','主胜'])
             for r in rows:r['forecast_at']=tm.isoformat(sep=' ')
             with redirect_stdout(StringIO()) as buf,patch.object(p,'now',return_value=start):
                 noon.publish(rows,start,end,[],{},[])
-            self.assertIn('57L 正式首选',buf.getvalue())
+            self.assertIn('均衡版 正式首选',buf.getvalue())
             files=archive.prepare(day,Path(tmp)/'每日午报',len(rows),'本机 ORCA')
             table=list(csv.DictReader(StringIO(files['matches.csv'].lstrip('\ufeff'))))
-            self.assertEqual(picks,[r['57L首选'] for r in table])
+            self.assertEqual(picks,[r['均衡版首选'] for r in table])
             for r in table:
-                values=[r[k] for k in archive.FUSION57]
+                values=[r[k] for k in archive.BALANCED_PROBS]
                 self.assertAlmostEqual(sum(float(v[:-1]) for v in values),100.)
                 self.assertIn(' / '.join(values),files['matches.html'])
                 self.assertIn('|'.join(values),files['README.md'])
                 self.assertIn(' / '.join(values),buf.getvalue())
             with self.assertRaises(ValueError):
-                archive.validate(day,files['matches.csv'].replace('57L平局概率','缺项'),files['matches.html'],6)
-            self.assertIn('57L正式首选',files['README.md'])
-            self.assertIn('57L 正式首选',files['matches.html'])
-            self.assertEqual(json.loads(files['status.json'])['primary_model'],'57L')
+                archive.validate(day,files['matches.csv'].replace('均衡版平局概率','缺项'),files['matches.html'],6)
+            self.assertIn('均衡版正式首选',files['README.md'])
+            self.assertIn('均衡版 正式首选',files['matches.html'])
+            self.assertEqual(json.loads(files['status.json'])['primary_model'],'均衡版')
             scores=[dict(r,hg=1,ag=1) for r in rows]
-            self.assertIn('57L 正式首选 '+str(picks.count('平局'))+'/6',' '.join(noon.previous_noon.grade(day,table,scores)))
+            self.assertIn('均衡版 正式首选 '+str(picks.count('平局'))+'/6',' '.join(noon.previous_noon.grade(day,table,scores)))
             with self.assertRaises(ValueError):
-                archive.validate(day,files['matches.csv'].replace('57L首选','缺项'),files['matches.html'],6)
+                archive.validate(day,files['matches.csv'].replace('均衡版首选','缺项'),files['matches.html'],6)
