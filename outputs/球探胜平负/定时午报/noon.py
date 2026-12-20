@@ -70,7 +70,7 @@ def refresh_prices(start, end):
         return
     saved = p.cache_get(p.CACHE / "noon" / f"{start.date()}.json", 86400) or {}
     rows = [r for r in saved.get("rows", []) if valid(r, start, end)
-            and r.get("model_version") == outcome_model(start).VERSION and p.enough_euro(r)
+            and r.get("model_version") == outcome_model(start).VERSION and official.eligible(r, outcome_model(start))
             and r["at"] > stamp(start) and "281" in r["eu"]]
     path = price_path(start)
     snapshots = p.cache_get(path, 600) or {}
@@ -117,7 +117,7 @@ def collect(start, end, preparing):
         if r["sid"] in live and identity(r) == identity(live[r["sid"]])
     }
     for sid, r in saved_rows.items():
-        if not p.enough_euro(r):
+        if not official.eligible(r, outcome_model(start)):
             if sid in live and identity(r) == identity(live[sid]):
                 omitted[sid] = omission(r)
             continue
@@ -163,7 +163,7 @@ def collect(start, end, preparing):
             break
         out, notes, tm = official.forecast(group, noon=True, backend=outcome_model(start))
         for r in group:
-            if p.below_threshold(r):
+            if not r.get("price_late") and not official.eligible(r, outcome_model(start)):
                 omitted[r["sid"]] = omission(r)
         past_notes.extend(notes)
         issues.extend(notes)
@@ -184,7 +184,7 @@ def collect(start, end, preparing):
     )
     missed = [r for k, r in live.items() if k not in keep and k not in omitted]
     if omitted:
-        issues.append(p.omitted_note(omitted.values()))
+        issues.append(official.omission_note(omitted.values(), outcome_model(start)))
     if preparing and missed:
         issues.append(f"{len(missed)} 场尚未预存，中午将核对并补取未开球的比赛。")
     elif missed:
@@ -197,7 +197,7 @@ def collect(start, end, preparing):
 
 
 def publish(rows, start, end, issues, exclude, missed, *, previous=()):
-    rows = [r for r in rows if (outcome_model(start) is bot152 or allowed(r)) and p.enough_euro(r)]
+    rows = [r for r in rows if (outcome_model(start) is bot152 or allowed(r)) and official.eligible(r, outcome_model(start))]
     backend = outcome_model(start)
     if any(r.get("model_version") != backend.VERSION or r.get("outcome_version") != backend.VERSION for r in rows):
         raise ValueError("午报赛果模型不符，拒绝混用旧缓存")
@@ -205,7 +205,7 @@ def publish(rows, start, end, issues, exclude, missed, *, previous=()):
     issues = [*issues, *backend.assess(rows, noon=snapshots)]
     title = f"北京时间 {stamp(start)} 至 {stamp(end)} 前"
     if backend is bot293:
-        title += " · 188项赛事白名单，至少5家有效欧赔"
+        title += " · 188项赛事白名单，" + bot293.SCOPE
     print(title)
     for line in previous:
         print(line)
@@ -217,7 +217,7 @@ def publish(rows, start, end, issues, exclude, missed, *, previous=()):
             + "、".join(f"{key} {v} 场" for key, v in exclude.items())
         )
     if not rows:
-        print(f"球探当前返回的赛程中没有符合条件的常规足球比赛可预测（需至少 {p.MIN_EU} 家有效欧赔）。")
+        print(f"球探当前返回的赛程中没有符合条件的常规足球比赛可预测（需{official.scope(backend)}）。")
         return
     if len({r["sid"] for r in rows}) != len(rows) or not all(
         valid(r, start, end) and r.get("model_version") == backend.VERSION for r in rows

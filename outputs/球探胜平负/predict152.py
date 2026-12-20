@@ -6,7 +6,7 @@ import re
 import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import numpy as np
@@ -16,6 +16,25 @@ import bot14
 import bot152
 import predict as p
 from league188 import allowed
+
+
+def eligible(row, backend):
+    valid = p.valid_euro(row)
+    if not hasattr(backend, "FIXED_BOOKS"):
+        return len(valid) >= p.MIN_EU
+    day = (datetime.fromisoformat(row["at"]) - timedelta(hours=12)).date().isoformat()
+    return all(k in valid and valid[k][3] < day + " 12:00" for k in backend.FIXED_BOOKS)
+
+
+def scope(backend):
+    return getattr(backend, "SCOPE", "至少5家有效欧赔")
+
+
+def omission_note(rows, backend):
+    if not hasattr(backend, "FIXED_BOOKS"):
+        return p.omitted_note(rows)
+    failed = sum(any("欧赔未取到" in s for s in r.get("notes", [])) for r in rows)
+    return f"固定五家有效初赔不齐，已排除 {len(rows)} 场。" + (f"其中 {failed} 场欧赔页未取到。" if failed else "")
 
 
 def forecast(rows, reference=None, refresh=False, *, noon=False, backend=bot152):
@@ -32,7 +51,7 @@ def forecast(rows, reference=None, refresh=False, *, noon=False, backend=bot152)
         hist, issues = histjob.result()
     for r in rows:
         bot11.opening(r, p.valid_euro(r))
-    rows = sorted((r for r in rows if len(r["eu"]) >= p.MIN_EU and r["at"] > p.now().strftime(p.FMT)
+    rows = sorted((r for r in rows if eligible(r, backend) and r["at"] > p.now().strftime(p.FMT)
                    and r.get("eu_fetched") and not r.get("price_late")), key=lambda r:(r["at"], r["sid"]))
     if not rows:
         return [], issues, p.now()
@@ -117,7 +136,7 @@ def main(query, league="", refresh=False, *, backend=bot152):
     )
     rows, issues, excluded = p.fixtures(start, stop, league, refresh)
     rows = [r for r in rows if allowed(r)]
-    print(header, "· 188项赛事白名单，至少5家有效欧赔", flush=True)
+    print(header, "· 188项赛事白名单，" + scope(backend), flush=True)
     for item in issues:
         print("注意，" + item)
     if excluded:
@@ -131,15 +150,15 @@ def main(query, league="", refresh=False, *, backend=bot152):
         return 2 if issues else 0
     if len(rows) > 40:
         print(
-            f"已查到 {len(rows)} 场，正在读取球探初盘。仅预测至少有 {p.MIN_EU} 家有效欧赔的场次。",
+            f"已查到 {len(rows)} 场，正在读取球探初盘。仅预测{scope(backend)}的场次。",
             flush=True,
         )
     out, history_issues, generated = forecast(rows, refresh=refresh, backend=backend)
     for item in history_issues:
         print("注意，" + item)
-    omitted = [r for r in rows if p.below_threshold(r)]
+    omitted = [r for r in rows if not r.get("price_late") and not eligible(r, backend)]
     if omitted:
-        note = p.omitted_note(omitted)
+        note = omission_note(omitted, backend)
         print(note)
         issues.append(note)
     late = len(rows) - len(out) - len(omitted)

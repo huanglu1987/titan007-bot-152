@@ -29,7 +29,7 @@ def generate(day, trial):
         p.RESULTS = Path(tmp) / "reports"
         previous = () if trial else noon.previous_noon.summary(day,p.RESULTS/"每日午报",p.CACHE)
         rows, issues, exclude, missed = noon.collect(start, end, False)
-        if any(not noon.valid(r,start,end) or not p.enough_euro(r) for r in rows):
+        if any(not noon.valid(r,start,end) or not noon.official.eligible(r, bot293) for r in rows):
             raise RuntimeError("赛前时点或公司数不符合条件")
         if not rows and any("欧赔页未取到" in msg or "赛程页未取到" in msg for msg in issues):
             raise RuntimeError("赛程或欧赔获取失败，不能当成无比赛。" + " ".join(issues))
@@ -40,7 +40,7 @@ def generate(day, trial):
         source = "云端试跑" if trial else "云端补跑"
         files = archive.prepare(day, p.RESULTS / "每日午报", len(rows), source, issues, previous=previous)
         print("赛前预测", len(rows), "场，已过开球时间且未保留预测", len(missed), "场。")
-        print("至少五家有效欧赔，恰好五家", sum(len(p.valid_euro(r)) == 5 for r in rows), "场。")
+        print(bot293.SCOPE, "恰好五家", sum(len(p.valid_euro(r)) == 5 for r in rows), "场。")
         return files
 
 

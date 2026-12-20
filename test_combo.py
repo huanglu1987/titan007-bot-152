@@ -19,11 +19,23 @@ PRICES = [(1.70,3.6,4.9),(2.30,3.0,3.1),(2.52,2.85,2.85),
 def fill(rows,refresh):
     for i,r in enumerate(rows):
         price = [*PRICES[i],"2026-12-17 08:00"]
-        eu = dict.fromkeys(list(p.EU)[:4+i],price)
+        eu = dict.fromkeys(list(dict.fromkeys([*bot293.clean5.BOOKS,*p.EU]))[:4+i],price)
         r.update(eu=eu,ou={},ah={},notes=[],eu_fetched="2026-12-17T11:35:00+08:00",
                  pre=dict.fromkeys(eu,[*PRICES[i],"2026-12-17 11:20"]))
 
 class Combo(unittest.TestCase):
+    def test_fixed_books(self):
+        self.assertEqual(bot293.FIXED_BOOKS, {"281","82","104","177","115"})
+        q=[2.0,3.3,3.6,"2026-12-17 09:00"]
+        row=dict(at="2026-12-17 20:00",eu=dict.fromkeys(p.EU,q),
+                 eu_fetched="2026-12-17T12:30:00+08:00")
+        self.assertTrue(predict152.eligible(row,bot293))
+        for cid in bot293.FIXED_BOOKS:
+            partial={k:v for k,v in row["eu"].items() if k!=cid}
+            self.assertFalse(predict152.eligible(dict(row,eu=partial),bot293))
+            for bad in ([1,3,4,q[3]],q[:3]+["2026-12-17 12:00"],q[:3]):
+                self.assertFalse(predict152.eligible(dict(row,eu={**partial,cid:bad}),bot293))
+
     def test_previous_noon(self):
         from previous_noon import grade
         def row(i, second, third):
@@ -91,13 +103,13 @@ class Combo(unittest.TestCase):
             csvrows=list(csv.DictReader(StringIO(files['matches.csv'].lstrip('\ufeff'))))
             self.assertIn("双重匹配Top30首选",files["README.md"])
             self.assertIn("两模型分歧",files["matches.html"])
-            self.assertEqual([r["双模型对照"] for r in csvrows[:2]],["未覆盖","未覆盖"])
-            self.assertTrue(all(r["双重匹配Top30首选"] and len(r["历史Top5编号"].split("/"))==5 for r in csvrows[2:]))
-            self.assertEqual(status["groups"]["未齐"],2)
+            self.assertTrue(all(r["双模型对照"] != "未覆盖" and r["纯初赔首选"] for r in csvrows))
+            self.assertTrue(all(r["双重匹配Top30首选"] and len(r["历史Top5编号"].split("/"))==5 for r in csvrows))
+            self.assertEqual(status["groups"]["未齐"],0)
             self.assertEqual(sum(status["groups"].values()),len(rows))
             self.assertIn("★ 三方一致",files["matches.html"])
             self.assertIn("纯初赔首选",files["README.md"])
-            for row in csvrows[2:]:
+            for row in csvrows:
                 self.assertEqual(len(set(row["纯初赔30编号"].split("/"))),30)
                 self.assertEqual(sum(map(int,row["纯初赔30胜平负"].split("/"))),30)
                 with self.assertRaises(ValueError):

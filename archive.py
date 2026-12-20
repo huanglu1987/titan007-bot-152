@@ -168,15 +168,16 @@ def prepare(day, folder, total, source, notes=(), *, previous=()):
             files["matches." + ext] = file.read_bytes().decode("utf-8")
         rows = validate(day, files["matches.csv"], files["matches.html"], total)
     else:
-        files["empty.txt"] = "本次没有符合至少五家有效欧赔条件的未开赛场次。\n"
+        files["empty.txt"] = "本次没有符合固定五家有效初赔条件的未开赛场次。\n"
     if any(re.search(r"/Users/|file://|github_pat_|gh[pousr]_[A-Za-z0-9]{20}|-----BEGIN .*PRIVATE KEY", s) for s in files.values()):
         raise ValueError("报告中发现本机信息或疑似凭据，停止上传")
     model = expected_version(day)
     dual = sum(bool(r["次选"]) for r in rows)
     status = {"date": str(day), "model": model, "source": source, "matches": total,
               "double": dual, "created": datetime.now(ZONE).isoformat(timespec="seconds")}
+    scope = "固定五家初赔齐全（Bet365、立博、Interwetten、Pinnacle、William Hill）" if day.isoformat() >= "2026-12-21" else "有效欧赔至少 5 家"
     lines = [f"# 球探胜平负 · {source} · {day}", "",
-             f"北京时间 {day} 12:00 至 {end} 12:00 前。模型 {model}，有效欧赔至少 5 家。",
+             f"北京时间 {day} 12:00 至 {end} 12:00 前。模型 {model}，{scope}。",
              "", f"**{total} 场**，单选 {total-dual} 场，双选 {dual} 场。首选由模型决定，概率为原始输出。", ""]
     if model == VERSION:
         status.update(upset_model="33", draw_model="31.3", opportunity_model="15.2")

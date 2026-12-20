@@ -2,6 +2,7 @@
 from datetime import datetime
 import numpy as np
 import bot11
+import clean5
 import top30
 import pure30
 import bot14
@@ -20,6 +21,10 @@ COLUMNS = [*bot14.COLUMNS, "反向复核前首选", "反向复核改选", "变�
            "平局风险模型", "平局风险", "31.3平局概率", "机会筛选规则", "模拟投入单位", *top30.COLUMNS, *pure30.COLUMNS]
 
 
+FIXED_BOOKS = frozenset(clean5.BOOKS)
+SCOPE = "固定五家初赔齐全（" + "、".join(clean5.BOOKS.values()) + "）"
+
+
 def inputs(rows, x):
     d = {name: np.array([r[key] for r in rows]) for name,key in
          [('sid','sid'),('day','batch'),('at','at')]}
@@ -33,7 +38,7 @@ def inputs(rows, x):
         noon = datetime.fromisoformat(r['batch']+' 12:00')
         at = datetime.fromisoformat(r['at'])
         captured = datetime.fromisoformat(r['eu_fetched']).astimezone(k.m.ZONE).replace(tzinfo=None)
-        if captured >= at or not 0 <= (at-noon).total_seconds() < 86400 or len(r['eu']) < 5:
+        if captured >= at or not 0 <= (at-noon).total_seconds() < 86400 or not FIXED_BOOKS.issubset(r['eu']):
             raise ValueError("不是有效的赛前五家欧赔输入")
         for code, opening in r['eu'].items():
             j = k.CODES.index(code)
