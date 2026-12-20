@@ -36,9 +36,11 @@ class Formal57(unittest.TestCase):
             for r in table:
                 values=[r[k] for k in archive.BALANCED_PROBS]
                 self.assertAlmostEqual(sum(float(v[:-1]) for v in values),100.)
-                self.assertIn(' / '.join(values),files['matches.html'])
+                shown=f'主胜 {values[0]}｜平局 {values[1]}｜客胜 {values[2]}'
+                self.assertIn(shown+'</td><td><b>推荐 '+r['均衡版首选'],files['matches.html'])
+                self.assertIn('**推荐 '+r['均衡版首选'],files['README.md'])
                 self.assertIn('|'.join(values),files['README.md'])
-                self.assertIn(' / '.join(values),buf.getvalue())
+                self.assertIn(shown+' → 推荐 '+r['均衡版首选'],buf.getvalue())
             with self.assertRaises(ValueError):
                 archive.validate(day,files['matches.csv'].replace('均衡版平局概率','缺项'),files['matches.html'],6)
             self.assertIn('均衡版正式首选',files['README.md'])

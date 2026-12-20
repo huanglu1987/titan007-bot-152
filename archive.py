@@ -277,7 +277,7 @@ def prepare(day, folder, total, source, notes=(), *, previous=()):
                 fields[7]="**★ 三方一致**"
             if primary:
                 mark=" ◆" if r["均衡版首选"]!=r["均衡版概率最高项"] else ""
-                fields[4:4]=["**"+r["均衡版首选"]+mark+"**",*[r[k] for k in BALANCED_PROBS]]
+                fields[4:4]=["**推荐 "+r["均衡版首选"]+mark+"**",*[r[k] for k in BALANCED_PROBS]]
             lines.append("|" + "|".join(fields) + "|")
     else:
         lines.append(files["empty.txt"])

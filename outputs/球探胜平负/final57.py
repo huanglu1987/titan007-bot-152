@@ -333,19 +333,22 @@ def attach(rows,hist,cache):
         r['fusionBal']=percent57(q)
         r['peakBal']=LABELS[int(np.argmax(q))]
 
+def labeled_probs(r):
+    return '｜'.join(f'{label} {v}' for label,v in zip(LABELS,r['fusionBal'],strict=True))
+
 def display(rows):
     print("均衡版 正式首选",len(rows),"场","、".join(f"{k} {sum(r['balanced']==k for r in rows)} 场" for k in LABELS))
     print('均衡版 融合概率按主胜 / 平局 / 客胜排列。◆ 表示首选与最高概率项不同。')
     for r in sorted(rows,key=lambda r:r['at']):
-        print(r['at'],r['league'],r['home'],'vs',r['away'],'｜',' / '.join(r['fusionBal']),'→',r['balanced'],'◆' if r['peakBal']!=r['balanced'] else '')
+        print(r['at'],r['league'],r['home'],'vs',r['away'],'｜',labeled_probs(r),'→ 推荐',r['balanced'],'◆' if r['peakBal']!=r['balanced'] else '')
     print("以下为旧三模型与风险对照，下方三模型的概率与次选不属于 均衡版。")
 
 def html_summary(rows):
     from html import escape
     counts="、".join(f"{k} {sum(r['balanced']==k for r in rows)} 场" for k in LABELS)
-    body=''.join(f"<tr><td>{escape(r['at'][5:])}</td><td>{escape(r['league'])}</td><td>{escape(r['home'])} vs {escape(r['away'])}</td><td>{' / '.join(r['fusionBal'])}</td><td><b>{escape(r['balanced'])}{' ◆' if r['peakBal']!=r['balanced'] else ''}</b></td></tr>" for r in sorted(rows,key=lambda r:r['at']))
+    body=''.join(f"<tr><td>{escape(r['at'][5:])}</td><td>{escape(r['league'])}</td><td>{escape(r['home'])} vs {escape(r['away'])}</td><td>{labeled_probs(r)}</td><td><b>推荐 {escape(r['balanced'])}{' ◆' if r['peakBal']!=r['balanced'] else ''}</b></td></tr>" for r in sorted(rows,key=lambda r:r['at']))
     return (f'<h2>均衡版 正式首选 · {len(rows)} 场</h2><p>{counts}。◆ 表示复核后首选与融合概率最高项不同。</p>'
             '<div style="max-height:54vh;overflow:auto"><table style="width:100%;color:inherit;text-align:left">'
-            '<thead><tr><th>北京时间</th><th>赛事</th><th>主队 vs 客队</th><th>主胜 / 平局 / 客胜</th><th>均衡版</th></tr></thead>'
+            '<thead><tr><th>北京时间</th><th>赛事</th><th>主队 vs 客队</th><th>融合概率</th><th>均衡版</th></tr></thead>'
             f'<tbody>{body}</tbody></table></div><h2>三模型对照</h2>'
             '<p>以下筛选、概率、双选和一致性均为原三模型对照，不改变上表的 均衡版 正式首选。</p>')
