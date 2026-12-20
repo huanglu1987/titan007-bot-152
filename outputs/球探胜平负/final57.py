@@ -246,6 +246,13 @@ def select(x,w):
     Z=np.clip((target-control@w['jReg'])/w['jScale'],-3,3)
     gain=p[:,1]-(p*ref).sum(1)+np.c_[Z,Z*focus(x)[:,None]]@w['jGain']
     draw=same&(x['56H'].values!=1)&(gain>-.075)&(Z[:,0]>1)&(pb>.29)
+    # q is the last three-way distribution. E and J make discrete choices only.
+    x[PROB]=q
+    x['备选平']=same&(x['56H'].values!=1)
+    x['增益过线']=x['备选平']&(gain>-.075)
+    x['残差过线']=x['增益过线']&(Z[:,0]>1)
+    x['盲平过线']=x['备选平']&(pb>.29)
+    x['专项平']=draw
     return np.where(draw,1,np.where(change,alt,x['56H']))
 
 def infer(rows,extra=()):
@@ -281,6 +288,17 @@ def infer(rows,extra=()):
     return x
 
 LABELS=('主胜','平局','客胜')
+PROB=['57L主胜概率','57L平局概率','57L客胜概率']
+
+def percent57(q):
+    a=np.asarray(q,dtype=float)
+    if a.shape!=(3,) or not np.isfinite(a).all() or (a<0).any() or abs(a.sum()-1)>1e-7:
+        raise ValueError('57L 概率无效')
+    raw=a*1000
+    parts=np.floor(raw).astype(int)
+    parts[np.argsort(parts-raw,kind="stable")[:1000-parts.sum()]]+=1
+    return [f'{i/10:.1f}%' for i in parts]
+
 
 def noon_inputs(rows, cache):
     """Reuse a verified pre-noon snapshot when later quotes have replaced it."""
@@ -303,23 +321,26 @@ def noon_inputs(rows, cache):
 
 def attach(rows,hist,cache):
     result=infer(noon_inputs(rows,cache),hist)
-    for r,sid,k in zip(rows,result.sid,result['57L'],strict=True):
+    for r,sid,k,q in zip(rows,result.sid,result['57L'],result[PROB].values,strict=True):
         if r['sid']!=sid or k not in (0,1,2):
             raise ValueError('57L 结果错位')
         r['final57']=LABELS[k]
+        r['fusion57']=percent57(q)
+        r['peak57']=LABELS[int(np.argmax(q))]
 
 def display(rows):
     print("57L 正式首选",len(rows),"场","、".join(f"{k} {sum(r['final57']==k for r in rows)} 场" for k in LABELS))
+    print('57L 融合概率按主胜 / 平局 / 客胜排列。◆ 表示首选与最高概率项不同。')
     for r in sorted(rows,key=lambda r:r['at']):
-        print(r['at'],r['league'],r['home'],'vs',r['away'],'→',r['final57'])
-    print("以下为旧三模型与风险对照，概率、次选均不属于 57L。")
+        print(r['at'],r['league'],r['home'],'vs',r['away'],'｜',' / '.join(r['fusion57']),'→',r['final57'],'◆' if r['peak57']!=r['final57'] else '')
+    print("以下为旧三模型与风险对照，下方三模型的概率与次选不属于 57L。")
 
 def html_summary(rows):
     from html import escape
     counts="、".join(f"{k} {sum(r['final57']==k for r in rows)} 场" for k in LABELS)
-    body=''.join(f"<tr><td>{escape(r['at'][5:])}</td><td>{escape(r['league'])}</td><td>{escape(r['home'])} vs {escape(r['away'])}</td><td><b>{escape(r['final57'])}</b></td></tr>" for r in sorted(rows,key=lambda r:r['at']))
-    return (f'<h2>57L 正式首选 · {len(rows)} 场</h2><p>{counts}</p>'
+    body=''.join(f"<tr><td>{escape(r['at'][5:])}</td><td>{escape(r['league'])}</td><td>{escape(r['home'])} vs {escape(r['away'])}</td><td>{' / '.join(r['fusion57'])}</td><td><b>{escape(r['final57'])}{' ◆' if r['peak57']!=r['final57'] else ''}</b></td></tr>" for r in sorted(rows,key=lambda r:r['at']))
+    return (f'<h2>57L 正式首选 · {len(rows)} 场</h2><p>{counts}。◆ 表示复核后首选与融合概率最高项不同。</p>'
             '<div style="max-height:54vh;overflow:auto"><table style="width:100%;color:inherit;text-align:left">'
-            '<thead><tr><th>北京时间</th><th>赛事</th><th>主队 vs 客队</th><th>57L</th></tr></thead>'
+            '<thead><tr><th>北京时间</th><th>赛事</th><th>主队 vs 客队</th><th>主胜 / 平局 / 客胜</th><th>57L</th></tr></thead>'
             f'<tbody>{body}</tbody></table></div><h2>三模型对照</h2>'
             '<p>以下筛选、概率、双选和一致性均为原三模型对照，不改变上表的 57L 正式首选。</p>')

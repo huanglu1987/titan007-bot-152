@@ -31,6 +31,14 @@ class Formal57(unittest.TestCase):
             files=archive.prepare(day,Path(tmp)/'每日午报',len(rows),'本机 ORCA')
             table=list(csv.DictReader(StringIO(files['matches.csv'].lstrip('\ufeff'))))
             self.assertEqual(picks,[r['57L首选'] for r in table])
+            for r in table:
+                values=[r[k] for k in archive.FUSION57]
+                self.assertAlmostEqual(sum(float(v[:-1]) for v in values),100.)
+                self.assertIn(' / '.join(values),files['matches.html'])
+                self.assertIn('|'.join(values),files['README.md'])
+                self.assertIn(' / '.join(values),buf.getvalue())
+            with self.assertRaises(ValueError):
+                archive.validate(day,files['matches.csv'].replace('57L平局概率','缺项'),files['matches.html'],6)
             self.assertIn('57L正式首选',files['README.md'])
             self.assertIn('57L 正式首选',files['matches.html'])
             self.assertEqual(json.loads(files['status.json'])['primary_model'],'57L')

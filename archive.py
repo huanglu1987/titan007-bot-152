@@ -97,6 +97,8 @@ def safe(s):
         {"|": "｜", "@": "＠", "[": "［", "]": "］", "*": "＊", "\x60": "｀", "\\": "＼"}))
 
 
+FUSION57 = ("57L主胜概率","57L平局概率","57L客胜概率")
+
 def validate(day, table, page, expected):
     from t15_scope import LEAGUES
     records = list(csv.DictReader(io.StringIO(table.lstrip("\ufeff"))))
@@ -108,6 +110,15 @@ def validate(day, table, page, expected):
     for r in records:
         if day >= date(2026,12,21) and r.get("57L首选") not in ("主胜","平局","客胜"):
             raise ValueError("缺少57L正式首选")
+        if day >= date(2026,12,21) or "57L首选" in r:
+            probs=[r.get(k,"") for k in FUSION57]
+            if not all(re.fullmatch(r"[0-9]{1,3}\.[0-9]%",s) for s in probs):
+                raise ValueError("缺少57L融合概率")
+            units=[int(s[:-1].replace(".","")) for s in probs]
+            labels=("主胜","平局","客胜")
+            peak=r.get("57L概率最高项")
+            if sum(units)!=1000 or peak not in labels or units[labels.index(peak)]!=max(units):
+                raise ValueError("57L融合概率或最高项异常")
         if day >= date(2026,12,18) and r.get("赛事编号") not in LEAGUES:
             raise ValueError("不在赛事白名单")
         at = datetime.fromisoformat(r["开赛时间(北京)"])
@@ -186,7 +197,7 @@ def prepare(day, folder, total, source, notes=(), *, previous=()):
         status["primary_model"]="57L"
         lines[2] = f"北京时间 {day} 12:00 至 {end} 12:00 前。{scope}。"
         counts57 = "、".join(f"{k} {sum(r['57L首选']==k for r in rows)} 场" for k in ("主胜","平局","客胜"))
-        lines[4] = f"**57L 正式首选 · {total} 场**　{counts57}。其余三模型为对照，概率和次选沿用原模型。"
+        lines[4] = f"**57L 正式首选 · {total} 场**　{counts57}。57L 融合概率依次为主胜、平局、客胜，◆ 表示首选与最高概率项不同。其余三模型仅供对照。"
     if model == VERSION:
         status.update(upset_model="33", draw_model="31.3", opportunity_model="15.2")
         lines += [f"**33 冷门风险 {sum(r['冷门风险']=='是' for r in rows)} 场，31.3 平局风险 {sum(r['平局风险']=='是' for r in rows)} 场。** "
@@ -240,7 +251,7 @@ def prepare(day, folder, total, source, notes=(), *, previous=()):
             else:
                 rows = sorted(rows,key=lambda r:(r["双模型对照"]!="一致",r["开赛时间(北京)"]))
         if primary:
-            columns.insert(4,"57L正式首选")
+            columns[4:4]=["57L正式首选",*FUSION57]
         lines.extend(["|"+"|".join(columns)+"|", "|"+"---|"*len(columns)])
         for r in rows:
             fields = [r["开赛时间(北京)"][5:], r["赛事"], r["主队"], r["客队"], r["首选"],
@@ -265,7 +276,8 @@ def prepare(day, folder, total, source, notes=(), *, previous=()):
             if triple and r["三模型对照"]=="三方一致":
                 fields[7]="**★ 三方一致**"
             if primary:
-                fields.insert(4,"**"+r["57L首选"]+"**")
+                mark=" ◆" if r["57L首选"]!=r["57L概率最高项"] else ""
+                fields[4:4]=["**"+r["57L首选"]+mark+"**",*[r[k] for k in FUSION57]]
             lines.append("|" + "|".join(fields) + "|")
     else:
         lines.append(files["empty.txt"])

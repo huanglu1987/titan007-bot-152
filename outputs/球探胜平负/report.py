@@ -297,8 +297,8 @@ def card(i, r, band):
     return f"""<details data-i="{i}" data-peak="{r["probs"][("主胜", "平局", "客胜").index(pick)]:.8f}" data-draw="{r["probs"][1]:.8f}" data-gap="{r["gap"]:.8f}" data-text="{key}" data-pick="{pick}" data-scope="{scope}" data-odds="{'five' if e == 5 else 'six' if e >= 6 else 'few'}" data-tags="{" ".join(tags)}" data-risk="{risk:.8f}">
     <summary class="grid">
     <div class="time">{r["at"][11:]}<small>{r["at"][5:10]}</small></div>
-    <div class="tm">{("<b>57L · "+escape(r["final57"])+"</b><br>") if "final57" in r else ""}{home}<i>对</i>{away}<small>{league}{neutral}</small></div>
-    <div class="dist"><div class="values">{pct}</div><div class="bar">{bars}</div><div class="signal">{hint}</div></div>
+    <div class="tm">{("<b>57L · "+escape(r["final57"])+(" ◆" if r["peak57"]!=r["final57"] else "")+"</b><small>胜 / 平 / 负 "+" / ".join(r["fusion57"])+"</small>") if "final57" in r else ""}{home}<i>对</i>{away}<small>{league}{neutral}</small></div>
+    <div class="dist">{"<small>29.3 对照概率</small>" if "final57" in r else ""}<div class="values">{pct}</div><div class="bar">{bars}</div><div class="signal">{hint}</div></div>
     <strong class="pick {cls} {dual}">{pick}{secondary}</strong>
     <div class="src{warn}">{r["quality"]}<small>欧 {e} · 亚 {a}</small></div></summary>
     <section class="more">{comparisons(r)}{extra}<div class="tables"><div>{price_table(r, "eu")}</div>

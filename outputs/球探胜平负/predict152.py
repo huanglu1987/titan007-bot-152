@@ -99,7 +99,7 @@ def export_csv(path, rows, generated, *, backend=bot152):
             writer = csv.writer(dst)
             header = next(reader)
             active = "final57" in rows[0]
-            prefix = ["57L首选"] if active else []
+            prefix = ["57L首选","57L主胜概率","57L平局概率","57L客胜概率","57L概率最高项"] if active else []
             writer.writerow(prefix + header + backend.COLUMNS + ["赛事编号"])
             for values, row in zip(reader, rows, strict=True):
                 if int(values[header.index("比赛ID")]) != row["sid"]:
@@ -107,7 +107,7 @@ def export_csv(path, rows, generated, *, backend=bot152):
                 ext = backend.columns(row)
                 if len(ext) != len(backend.COLUMNS):
                     raise ValueError("模型导出字段不一致")
-                writer.writerow(([row["final57"]] if active else []) + values + [p.csv_safe(v) for v in ext] + [str(row["lg"])])
+                writer.writerow(([row["final57"],*row["fusion57"],row["peak57"]] if active else []) + values + [p.csv_safe(v) for v in ext] + [str(row["lg"])])
 
 
 def draw_summary(rows, *, backend=bot152):
