@@ -33,14 +33,20 @@ class Formal57(unittest.TestCase):
             files=archive.prepare(day,Path(tmp)/'每日午报',len(rows),'本机 ORCA')
             table=list(csv.DictReader(StringIO(files['matches.csv'].lstrip('\ufeff'))))
             self.assertEqual(picks,[r['均衡版首选'] for r in table])
+            self.assertEqual(sum(json.loads(files['status.json'])['tiers'].values()),6)
+            with self.assertRaisesRegex(ValueError,'分级'):
+                archive.validate(day,files['matches.csv'].replace('分级建议','缺项'),files['matches.html'],6)
             for r in table:
                 values=[r[k] for k in archive.BALANCED_PROBS]
                 self.assertAlmostEqual(sum(float(v[:-1]) for v in values),100.)
                 shown=f'主胜 {values[0]}｜平局 {values[1]}｜客胜 {values[2]}'
-                self.assertIn(shown+'</td><td><b>推荐 '+r['均衡版首选'],files['matches.html'])
-                self.assertIn('**推荐 '+r['均衡版首选'],files['README.md'])
+                import tiers
+                advice=tiers.advice([r[k] for k in tiers.COLUMNS])
+                self.assertIn(shown+'</td><td><b>'+advice+'</b></td><td>'+r['均衡版首选'],files['matches.html'])
+                self.assertIn('**'+r['推荐等级']+'**|'+r['分级建议']+'|'+r['筛选说明'],files['README.md'])
+                self.assertIn('**首选 '+r['均衡版首选'],files['README.md'])
                 self.assertIn('|'.join(values),files['README.md'])
-                self.assertIn(shown+' → 推荐 '+r['均衡版首选'],buf.getvalue())
+                self.assertIn(shown+' → '+advice+' ｜首选 '+r['均衡版首选'],buf.getvalue())
             with self.assertRaises(ValueError):
                 archive.validate(day,files['matches.csv'].replace('均衡版平局概率','缺项'),files['matches.html'],6)
             self.assertIn('均衡版正式首选',files['README.md'])
@@ -48,5 +54,24 @@ class Formal57(unittest.TestCase):
             self.assertEqual(json.loads(files['status.json'])['primary_model'],'均衡版')
             scores=[dict(r,hg=1,ag=1) for r in rows]
             self.assertIn('均衡版 正式首选 '+str(picks.count('平局'))+'/6',' '.join(noon.previous_noon.grade(day,table,scores)))
+            table[0].update(推荐等级="风险提示",分级建议="主胜＋平局",均衡版首选="主胜")
+            stats=noon.previous_noon.grade(day,table,scores[:1])
+            self.assertIn("均衡版 正式首选 0/1"," ".join(stats))
+            self.assertTrue(any(s.startswith("双选覆盖") and "1/1" in s for s in stats))
             with self.assertRaises(ValueError):
-                archive.validate(day,files['matches.csv'].replace('均衡版首选','缺项'),files['matches.html'],6)
+                archive.validate(day,files['matches.csv'].replace('均衡版首选' ,'缺项'),files['matches.html'],6)
+
+class TierPolicy(unittest.TestCase):
+    def test_levels_and_unknown(self):
+        import tiers
+        def row(i,p,f,pick):
+            return dict(sid=i,at='2026-12-22 15:00',tierInput=[f,*p],balanced=tiers.LABELS[pick])
+        rows=[row(i,[.83,.1,.07],0,0) for i in range(4)]
+        rows.extend([row(4,[.38,.35,.27],0,1),row(5,[.40,.32,.28],0,1),
+                     row(6,[.35,.36,.29],0,1),row(7,[.45,.3,.25],-1,0),
+                     row(8,[.34,.31,.35],2,0),row(9,[.33,.34,.33],1,1)])
+        tiers.assign(rows)
+        self.assertEqual([r["tier"][0] for r in rows[:6]],["重点推荐"]*2+["普通推荐"]*2+["重点推荐","普通推荐"])
+        self.assertEqual([r["tier"][1] for r in rows[6:]],["平局＋客胜","暂不推荐","主胜＋平局","暂不推荐"])
+        tiers.assign(rows[:1])
+        self.assertEqual(rows[0]["tier"][1],"暂不推荐")

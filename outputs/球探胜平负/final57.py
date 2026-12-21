@@ -328,6 +328,7 @@ def attach(rows,hist,cache):
     for r,sid,k,q,base in zip(rows,result.sid,result['均衡版'],result[PROBS].values,result['57L'],strict=True):
         if r['sid']!=sid or k not in (0,1,2):
             raise ValueError('57L 结果错位')
+        r['tierInput']=[int(result.loc[result.sid==sid,'fav'].iloc[0]),*map(float,q)]
         r['final57']=LABELS[base]
         r['balanced']=LABELS[k]
         r['fusionBal']=percent57(q)
@@ -339,6 +340,13 @@ def labeled_probs(r):
 def display(rows):
     print("均衡版 正式首选",len(rows),"场","、".join(f"{k} {sum(r['balanced']==k for r in rows)} 场" for k in LABELS))
     print('均衡版 融合概率按主胜 / 平局 / 客胜排列。◆ 表示首选与最高概率项不同。')
+    if "tier" in rows[0]:
+        import tiers
+        print(tiers.summary(r['tier'] for r in rows))
+        for r in tiers.ordered(rows):
+            print(r['at'],r['league'],r['home'],'vs',r['away'],'｜',labeled_probs(r),'→',tiers.advice(r['tier']),'｜首选',r['balanced'],'◆' if r['peakBal']!=r['balanced'] else '')
+        print("以下为旧三模型对照，统计与分级无关。")
+        return
     for r in sorted(rows,key=lambda r:r['at']):
         print(r['at'],r['league'],r['home'],'vs',r['away'],'｜',labeled_probs(r),'→ 推荐',r['balanced'],'◆' if r['peakBal']!=r['balanced'] else '')
     print("以下为旧三模型与风险对照，下方三模型的概率与次选不属于 均衡版。")
@@ -346,6 +354,17 @@ def display(rows):
 def html_summary(rows):
     from html import escape
     counts="、".join(f"{k} {sum(r['balanced']==k for r in rows)} 场" for k in LABELS)
+    if 'tier' in rows[0]:
+        import tiers
+        body=[]
+        for r in tiers.ordered(rows):
+            mark=' ◆' if r['peakBal']!=r['balanced'] else ''
+            body.append(f"<tr><td>{escape(r['at'][5:])}</td><td>{escape(r['league'])}</td><td>{escape(r['home'])} vs {escape(r['away'])}</td><td>{labeled_probs(r)}</td><td><b>{tiers.advice(r['tier'])}</b></td><td>{r['balanced']}{mark}</td></tr>")
+        return (f'<h2>均衡版 正式首选 · {len(rows)} 场</h2><p>{counts}。{tiers.summary(r["tier"] for r in rows)}</p>'
+                '<p>◆ 表示首选与最高概率项不同。风险提示保留首选供复盘，双选单独统计。</p>'
+                '<div style="overflow:auto"><table style="width:100%;color:inherit;text-align:left"><thead><tr>'
+                '<th>北京时间</th><th>赛事</th><th>对阵</th><th>融合概率</th><th>分级建议</th><th>全量首选</th>'
+                '</tr></thead><tbody>'+''.join(body)+'</tbody></table></div><p>以下为三模型对照，不改变上表分级。</p>')
     body=''.join(f"<tr><td>{escape(r['at'][5:])}</td><td>{escape(r['league'])}</td><td>{escape(r['home'])} vs {escape(r['away'])}</td><td>{labeled_probs(r)}</td><td><b>推荐 {escape(r['balanced'])}{' ◆' if r['peakBal']!=r['balanced'] else ''}</b></td></tr>" for r in sorted(rows,key=lambda r:r['at']))
     return (f'<h2>均衡版 正式首选 · {len(rows)} 场</h2><p>{counts}。◆ 表示复核后首选与融合概率最高项不同。</p>'
             '<div style="max-height:54vh;overflow:auto"><table style="width:100%;color:inherit;text-align:left">'

@@ -100,6 +100,7 @@ def safe(s):
 BALANCED_PROBS = ("均衡版主胜概率","均衡版平局概率","均衡版客胜概率")
 
 def validate(day, table, page, expected):
+    from outputs.球探胜平负 import tiers
     from t15_scope import LEAGUES
     records = list(csv.DictReader(io.StringIO(table.lstrip("\ufeff"))))
     if not records or len(records) != expected or len(records) != page.count("<details "):
@@ -119,6 +120,18 @@ def validate(day, table, page, expected):
             peak=r.get("均衡版概率最高项")
             if sum(units)!=1000 or peak not in labels or units[labels.index(peak)]!=max(units):
                 raise ValueError("均衡版融合概率或最高项异常")
+        if day >= date(2026,12,22) or "推荐等级" in r:
+            level,action,reason = (r.get(k) for k in tiers.COLUMNS)
+            if level in tiers.LEVELS[:2]:
+                ok = action == r.get("均衡版首选") and reason in ("顺向单选","反向单选")
+            elif level == "风险提示":
+                ok = ((action == "暂不推荐" and reason in ("无唯一低赔球队","首选落后超过10个百分点","未入选本批单选"))
+                      or (action in ("主胜＋平局","平局＋客胜") and r.get("均衡版首选") in action.split("＋")
+                          and reason == "低赔方不胜概率至少65%"))
+            else:
+                ok = False
+            if not ok or "分级建议" not in page:
+                raise ValueError("均衡版分级不完整或与首选冲突")
         if day >= date(2026,12,18) and r.get("赛事编号") not in LEAGUES:
             raise ValueError("不在赛事白名单")
         at = datetime.fromisoformat(r["开赛时间(北京)"])
@@ -170,6 +183,7 @@ def validate(day, table, page, expected):
 
 
 def prepare(day, folder, total, source, notes=(), *, previous=()):
+    from outputs.球探胜平负 import tiers
     end = day + timedelta(days=1)
     stem = folder / f"{day:%Y%m%d}-1200至{end:%Y%m%d}-1200前"
     files, rows = {}, []
@@ -198,6 +212,12 @@ def prepare(day, folder, total, source, notes=(), *, previous=()):
         lines[2] = f"北京时间 {day} 12:00 至 {end} 12:00 前。{scope}。"
         counts57 = "、".join(f"{k} {sum(r['均衡版首选']==k for r in rows)} 场" for k in ("主胜","平局","客胜"))
         lines[4] = f"**均衡版 正式首选 · {total} 场**　{counts57}。均衡版 融合概率依次为主胜、平局、客胜，◆ 表示首选与最高概率项不同。其余三模型仅供对照。"
+    graded = bool(rows and "推荐等级" in rows[0])
+    if graded:
+        status["tiers"] = {k:sum(r["推荐等级"]==k for r in rows) for k in tiers.LEVELS}
+        status["tier_double"] = sum("＋" in r["分级建议"] for r in rows)
+        lines += ["**"+tiers.summary([[r[k] for k in tiers.COLUMNS] for r in rows])+"**",
+                  "双选只统计覆盖率，暂不推荐场次保留原首选供复盘。", ""]
     if model == VERSION:
         status.update(upset_model="33", draw_model="31.3", opportunity_model="15.2")
         lines += [f"**33 冷门风险 {sum(r['冷门风险']=='是' for r in rows)} 场，31.3 平局风险 {sum(r['平局风险']=='是' for r in rows)} 场。** "
@@ -252,6 +272,9 @@ def prepare(day, folder, total, source, notes=(), *, previous=()):
                 rows = sorted(rows,key=lambda r:(r["双模型对照"]!="一致",r["开赛时间(北京)"]))
         if primary:
             columns[4:4]=["均衡版正式首选",*BALANCED_PROBS]
+        if graded:
+            columns[4:4]=tiers.COLUMNS
+            rows=sorted(rows,key=lambda r:(tiers.ORDER[r["推荐等级"]],r["开赛时间(北京)"]))
         lines.extend(["|"+"|".join(columns)+"|", "|"+"---|"*len(columns)])
         for r in rows:
             fields = [r["开赛时间(北京)"][5:], r["赛事"], r["主队"], r["客队"], r["首选"],
@@ -278,6 +301,9 @@ def prepare(day, folder, total, source, notes=(), *, previous=()):
             if primary:
                 mark=" ◆" if r["均衡版首选"]!=r["均衡版概率最高项"] else ""
                 fields[4:4]=["**推荐 "+r["均衡版首选"]+mark+"**",*[r[k] for k in BALANCED_PROBS]]
+            if graded:
+                fields[4]="**首选 "+r["均衡版首选"]+mark+"**"
+                fields[4:4]=["**"+r["推荐等级"]+"**",r["分级建议"],r["筛选说明"]]
             lines.append("|" + "|".join(fields) + "|")
     else:
         lines.append(files["empty.txt"])
