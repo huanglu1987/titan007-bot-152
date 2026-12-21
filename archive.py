@@ -127,7 +127,8 @@ def validate(day, table, page, expected):
             elif level == "风险提示":
                 ok = ((action == "暂不推荐" and reason in ("无唯一低赔球队","首选落后超过10个百分点","未入选本批单选"))
                       or (action in ("主胜＋平局","平局＋客胜") and r.get("均衡版首选") in action.split("＋")
-                          and reason == "低赔方不胜概率至少65%"))
+                          and reason in ("低赔方不胜概率至少65%","低赔方不胜概率至少63%（原普通推荐）",
+                                         "低赔方不胜概率至少63%（原暂不推荐）")))
             else:
                 ok = False
             if not ok or "分级建议" not in page:
@@ -217,7 +218,7 @@ def prepare(day, folder, total, source, notes=(), *, previous=()):
         status["tiers"] = {k:sum(r["推荐等级"]==k for r in rows) for k in tiers.LEVELS}
         status["tier_double"] = sum("＋" in r["分级建议"] for r in rows)
         lines += ["**"+tiers.summary([[r[k] for k in tiers.COLUMNS] for r in rows])+"**",
-                  "双选只统计覆盖率，暂不推荐场次保留原首选供复盘。", ""]
+                  "双选单独统计命中，不计入首选命中，暂不推荐场次保留原首选供复盘。", ""]
     if model == VERSION:
         status.update(upset_model="33", draw_model="31.3", opportunity_model="15.2")
         lines += [f"**33 冷门风险 {sum(r['冷门风险']=='是' for r in rows)} 场，31.3 平局风险 {sum(r['平局风险']=='是' for r in rows)} 场。** "

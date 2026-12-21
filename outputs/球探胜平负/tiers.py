@@ -27,6 +27,7 @@ def select(items, mean, gap):
 
 def assign(rows):
     batches = defaultdict(list)
+    candidates = []
     for r in rows:
         if 'tierInput' in r:
             fav,*q = r['tierInput']
@@ -42,6 +43,8 @@ def assign(rows):
         else:
             day = (datetime.fromisoformat(r['at'])-timedelta(hours=12)).date()
             batches[day].append((r,q[pick],max(q)-q[pick],pick==fav))
+            if pick!=fav and q[fav]<=.37:
+                candidates.append((r,fav))
     for group in batches.values():
         group.sort(key=lambda z:(z[0]['at'],int(z[0]['sid'])))
         values = [(r['sid'],q,g,h) for r,q,g,h in group]
@@ -53,6 +56,12 @@ def assign(rows):
                 r['tier'] = (LEVELS[0 if sid in focus else 1],r['balanced'],'顺向单选' if h else '反向单选')
             else:
                 r['tier'] = (LEVELS[2],'暂不推荐','首选落后超过10个百分点' if g>.10 else '未入选本批单选')
+    # Freeze the original selections before extending double coverage.
+    for r,fav in candidates:
+        if r['tier'][0]!=LEVELS[0]:
+            source = '普通推荐' if r['tier'][0]==LEVELS[1] else '暂不推荐'
+            r['tier'] = (LEVELS[2],'＋'.join(v for i,v in enumerate(LABELS) if i!=fav),
+                         '低赔方不胜概率至少63%（原'+source+'）')
     return rows
 
 def ordered(rows):

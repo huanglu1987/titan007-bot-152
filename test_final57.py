@@ -75,3 +75,19 @@ class TierPolicy(unittest.TestCase):
         self.assertEqual([r["tier"][1] for r in rows[6:]],["平局＋客胜","暂不推荐","主胜＋平局","暂不推荐"])
         tiers.assign(rows[:1])
         self.assertEqual(rows[0]["tier"][1],"暂不推荐")
+
+    def test_dynamic_double(self):
+        import tiers
+        def row(i,f,pick,*q):
+            return dict(sid=i,at='2026-12-22 15:00',tierInput=[f,*q],balanced=tiers.LABELS[pick])
+        rows=[row(i,0,0,.83,.1,.07) for i in range(4)]
+        rows.extend([row(4,0,1,.37,.35,.28),row(5,0,1,.37,.30,.33)])
+        tiers.assign(rows)
+        self.assertEqual(rows[4]['tier'][:2],('重点推荐','平局'))
+        self.assertEqual(rows[5]['tier'],('风险提示','平局＋客胜','低赔方不胜概率至少63%（原普通推荐）'))
+        rest=[row(6,2,0,.33,.30,.37),row(7,2,0,.33,.29999,.37001),
+              row(8,0,0,.36,.34,.30),row(9,0,2,.35,.32,.33)]
+        tiers.assign(rest)
+        self.assertEqual(rest[0]['tier'],('风险提示','主胜＋平局','低赔方不胜概率至少63%（原暂不推荐）'))
+        self.assertEqual([r['tier'][1] for r in rest[1:]],['暂不推荐','暂不推荐','平局＋客胜'])
+        self.assertEqual(rest[3]['tier'][2],'低赔方不胜概率至少65%')
