@@ -1,0 +1,58 @@
+name: 球探手动预测看板 · 单独运行
+on:
+  workflow_dispatch:
+    inputs:
+      query:
+        description: 北京时间查询范围，包含起止日期和时间
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  predict:
+    if: github.ref == 'refs/heads/main' && github.repository == 'huanglu1987/titan007-bot-152' && github.repository_id == '1497829434'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      TZ: Asia/Shanghai
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+      QUERY: ${{ inputs.query }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -r requirements.txt
+      - name: 正式单独预测
+        run: |
+          python -u -B - <<'PY'
+          import os
+          import sys
+          from pathlib import Path
+
+          root = Path.cwd()
+          sys.path.insert(0, str(root / 'outputs/球探胜平负'))
+          import predict as p
+          import predict152
+          import bot293
+
+          p.CACHE = Path(os.environ['RUNNER_TEMP']) / 'manual-cache'
+          p.RESULTS = root / 'manual-dashboard'
+          code = predict152.main(os.environ['QUERY'], refresh=True, backend=bot293)
+          if code != 0:
+              raise SystemExit(code)
+          csv_files = list(p.RESULTS.glob('*.csv'))
+          html_files = list(p.RESULTS.glob('*.html'))
+          if len(csv_files) != 1 or len(html_files) != 1:
+              raise RuntimeError('没有生成可核验的单独预测看板')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: manual-dashboard-${{ github.run_id }}
+          path: manual-dashboard/
+          if-no-files-found: error
+          retention-days: 7
