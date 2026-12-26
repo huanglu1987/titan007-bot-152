@@ -24,6 +24,7 @@ def expected_version(day):
 
 
 LINK = f"https://github.com/{REPO}/tree/reports"
+VIEW = "https://huanglu1987.github.io/titan007-bot-152/"
 GH = "/opt/homebrew/bin/gh" if sys.platform == "darwin" else "gh"
 
 
@@ -224,6 +225,20 @@ def prepare(day, folder, total, source, notes=(), *, previous=()):
             k:sum(r["推荐等级"]==k and "＋" in r["分级建议"] for r in rows) for k in tiers.LEVELS}
         lines += ["**"+tiers.summary([[r[k] for k in tiers.COLUMNS] for r in rows])+"**",
                   "双选单独统计命中，不计入首选命中，暂不推荐场次保留原首选供复盘。", ""]
+    if source in ("本机 ORCA", "云端补跑"):
+        lines += [f"[打开交互推荐看板]({VIEW}?day={day})", ""]
+    report_notes = list(notes)
+    if total:
+        context = re.search(r'<script id="dashboard-context" type="application/json">([^<>]+)</script>',
+                            files["matches.html"])
+        if context:
+            view = json.loads(context[1])
+            if view.get("mode") != "local" or view.get("count") != total:
+                raise ValueError("交互报告场数或类型不符")
+            if not isinstance(view.get("issues"), list) or not all(isinstance(s, str) for s in view["issues"]):
+                raise ValueError("交互报告批次提示异常")
+            report_notes.extend(view["issues"])
+    status["notes"] = list(dict.fromkeys(report_notes))
     if model == VERSION:
         status.update(upset_model="33", draw_model="31.3", opportunity_model="15.2")
         lines += [f"**33 冷门风险 {sum(r['冷门风险']=='是' for r in rows)} 场，31.3 平局风险 {sum(r['平局风险']=='是' for r in rows)} 场。** "
@@ -255,7 +270,7 @@ def prepare(day, folder, total, source, notes=(), *, previous=()):
         status["previous_noon"] = [safe(line) for line in previous]
         lines[2:2] = ["**"+status["previous_noon"][0]+"**","",*status["previous_noon"][1:],"","**今日预测**",""]
     files["status.json"] = json.dumps(status, ensure_ascii=False, indent=2) + "\n"
-    for note in notes:
+    for note in status["notes"]:
         lines.extend([safe(note), ""])
     if source != "本机 ORCA":
         lines.extend(["本次仅覆盖运行时还未开球的比赛。未在午间采集的报价无法用于午间机会模拟。", ""])

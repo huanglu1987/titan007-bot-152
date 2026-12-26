@@ -308,6 +308,13 @@ def card(i, r, band):
 
 
 def export_html(path, rows, header, generated, issues):
+    if rows and "tier" in rows[0]:
+        from dashboard import local_page
+
+        # Both the regular query and noon publisher save the paired CSV first.
+        path.write_text(local_page(path.with_suffix(".csv"), header, generated, issues, len(rows)),
+                        encoding="utf-8")
+        return
     import bot11, bot12
     count = len(rows)
     current = rows[0].get("model_version") == bot11.VERSION

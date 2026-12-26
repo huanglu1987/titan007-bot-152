@@ -2,6 +2,8 @@
 from test_combo import (redirect_stdout, csv, datetime, StringIO, json, Path, tempfile,
                         patch, unittest, archive, noon, p, bot293, predict152, fill)
 import final57
+import re
+import dashboard
 
 class Formal57(unittest.TestCase):
     def test_release(self):
@@ -28,7 +30,7 @@ class Formal57(unittest.TestCase):
             self.assertEqual(picks,['平局','平局','平局','主胜','平局','主胜'])
             for r in rows:r['forecast_at']=tm.isoformat(sep=' ')
             with redirect_stdout(StringIO()) as buf,patch.object(p,'now',return_value=start):
-                noon.publish(rows,start,end,[],{},[])
+                noon.publish(rows,start,end,["测试批次提示"],{},[])
             self.assertIn('均衡版 正式首选',buf.getvalue())
             files=archive.prepare(day,Path(tmp)/'每日午报',len(rows),'本机 ORCA')
             table=list(csv.DictReader(StringIO(files['matches.csv'].lstrip('\ufeff'))))
@@ -42,7 +44,9 @@ class Formal57(unittest.TestCase):
                 shown=f'主胜 {values[0]}｜平局 {values[1]}｜客胜 {values[2]}'
                 import tiers
                 advice=tiers.advice([r[k] for k in tiers.COLUMNS])
-                self.assertIn(shown+'</td><td><b>'+advice+'</b></td><td>'+r['均衡版首选'],files['matches.html'])
+                self.assertIn(f'data-id="{r["比赛ID"]}" data-tier="{r["推荐等级"]}"',files['matches.html'])
+                self.assertIn(shown,files['matches.html'])
+                self.assertIn(r['推荐等级']+' · '+r['分级建议'],files['matches.html'])
                 self.assertIn('**'+r['推荐等级']+'**|'+r['分级建议']+'|'+r['筛选说明'],files['README.md'])
                 self.assertIn('**首选 '+r['均衡版首选'],files['README.md'])
                 self.assertIn('|'.join(values),files['README.md'])
@@ -52,6 +56,10 @@ class Formal57(unittest.TestCase):
             self.assertIn('均衡版正式首选',files['README.md'])
             self.assertIn('均衡版 正式首选',files['matches.html'])
             self.assertEqual(json.loads(files['status.json'])['primary_model'],'均衡版')
+            self.assertEqual(json.loads(files['status.json'])['notes'],['测试批次提示'])
+            raw=json.loads(re.search(r'<script id="dashboard-csv" type="application/json">([^<]+)</script>',files['matches.html'])[1])
+            self.assertEqual(list(csv.DictReader(StringIO(raw))),table)
+            self.assertIn('https://huanglu1987.github.io/titan007-bot-152/?day=2026-12-21',files['README.md'])
             scores=[dict(r,hg=1,ag=1) for r in rows]
             self.assertIn('均衡版 正式首选 '+str(picks.count('平局'))+'/6',' '.join(noon.previous_noon.grade(day,table,scores)))
             table[0].update(推荐等级="风险提示",分级建议="主胜＋平局",均衡版首选="主胜")
@@ -125,3 +133,8 @@ class TierPolicy(unittest.TestCase):
         self.assertFalse(tiers.valid_display_pair(focus,"客胜＋主胜",reason,"主胜","客胜",[362,260,378]))
         self.assertFalse(tiers.valid_display_pair(focus,first,reason,"主胜","客胜",[380,270,350]))
         self.assertFalse(tiers.valid_display_pair(focus,first,"顺向单选","主胜","客胜",[362,260,378]))
+
+    def test_pages_share_the_dashboard(self):
+        generated=Path(__file__).parent/'docs'/'index.html'
+        self.assertEqual(generated.read_text(),dashboard.pages_html())
+        self.assertIn('导出筛选 CSV',generated.read_text())
