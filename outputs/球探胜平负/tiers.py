@@ -7,6 +7,44 @@ LABELS = ('主胜','平局','客胜')
 LEVELS = ('重点推荐','普通推荐','风险提示')
 COLUMNS = ['推荐等级','分级建议','筛选说明']
 ORDER = {name:i for i,name in enumerate(LEVELS)}
+PAIR_RULES = {
+    '重点推荐': (.70, .217, .378),
+    '普通推荐': (.68, .229, .394),
+}
+
+
+def pair_thresholds(level, favorite_second):
+    combined, nonfavorite, favorite = PAIR_RULES[level]
+    minimum = favorite if favorite_second else nonfavorite
+    kind = '低赔次选' if favorite_second else '非低赔次选'
+    reason = f'{kind}至少{minimum:.1%}，两项合计至少{combined:.0%}'
+    return combined, minimum, reason
+
+
+def supplemental_pair(level, fav, pick, q):
+    if level not in PAIR_RULES or fav not in (0,2):
+        return None
+    second = max((i for i in range(3) if i != pick), key=q.__getitem__)
+    combined, minimum, reason = pair_thresholds(level, second == fav)
+    if q[second] >= minimum and q[pick] + q[second] >= combined:
+        return LABELS[pick]+'＋'+LABELS[second], reason
+    return None
+
+
+def valid_display_pair(level, action, reason, first, favorite, units):
+    if level not in PAIR_RULES or favorite not in (LABELS[0],LABELS[2]) or not units:
+        return False
+    choices = (action or '').split('＋')
+    if (len(choices) != 2 or choices[0] != first or first not in LABELS
+            or choices[1] not in LABELS or choices[1] == first):
+        return False
+    pick,second = (LABELS.index(k) for k in choices)
+    combined, minimum, expected = pair_thresholds(level, choices[1] == favorite)
+    q = [v/1000 for v in units]
+    # The report rounds original probabilities to tenths of a percent.
+    return (reason == expected and q[second] + .001 >= minimum
+            and q[pick] + q[second] + .001 >= combined
+            and q[second] + .002 >= max(q[i] for i in range(3) if i != pick))
 
 def select(items, mean, gap):
     # For each size, take the best feasible prefix from each side.
@@ -28,6 +66,7 @@ def select(items, mean, gap):
 def assign(rows):
     batches = defaultdict(list)
     candidates = []
+    singles = []
     for r in rows:
         if 'tierInput' in r:
             fav,*q = r['tierInput']
@@ -43,6 +82,7 @@ def assign(rows):
         else:
             day = (datetime.fromisoformat(r['at'])-timedelta(hours=12)).date()
             batches[day].append((r,q[pick],max(q)-q[pick],pick==fav))
+            singles.append((r,fav,pick,q))
             if pick!=fav and q[fav]<=.37:
                 candidates.append((r,fav))
     for group in batches.values():
@@ -62,6 +102,11 @@ def assign(rows):
             source = '普通推荐' if r['tier'][0]==LEVELS[1] else '暂不推荐'
             r['tier'] = (LEVELS[2],'＋'.join(v for i,v in enumerate(LABELS) if i!=fav),
                          '低赔方不胜概率至少63%（原'+source+'）')
+    for r,fav,pick,q in singles:
+        level = r['tier'][0]
+        paired = supplemental_pair(level,fav,pick,q)
+        if paired:
+            r['tier'] = (level,*paired)
     return rows
 
 def ordered(rows):
@@ -70,8 +115,12 @@ def ordered(rows):
 def summary(tiers):
     items = list(tiers)
     c = Counter(t[0] for t in items)
-    d = sum('＋' in t[1] for t in items)
-    return '，'.join(f'{key} {c[key]} 场' for key in LEVELS)+f'（双选 {d} 场，暂不推荐 {c[LEVELS[2]]-d} 场）。'
+    d = Counter(t[0] for t in items if '＋' in t[1])
+    sections = [f'{key} {c[key]} 场（单选 {c[key]-d[key]} 场、双选 {d[key]} 场）'
+                for key in LEVELS[:2]]
+    risk = LEVELS[2]
+    sections.append(f'{risk} {c[risk]} 场（双选 {d[risk]} 场、暂不推荐 {c[risk]-d[risk]} 场）')
+    return '，'.join(sections)+'。'
 
 def advice(tier):
     name,action,reason=tier

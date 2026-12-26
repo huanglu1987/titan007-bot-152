@@ -74,19 +74,26 @@ def grade(day, rows, finals):
             raise ValueError("均衡版 预测记录不完整")
         lines.append("均衡版 正式首选 "+metric(sum(r["均衡版首选"]==t for r,t in settled),len(settled))+"。")
         if "推荐等级" in rows[0]:
-            for label in ("重点推荐","普通推荐","合并单选","双选","暂不推荐"):
-                def belongs(r):
-                    if label=="合并单选":
-                        return r["推荐等级"] in ("重点推荐","普通推荐")
-                    if label=="双选":
-                        return "＋" in r["分级建议"]
-                    if label=="暂不推荐":
-                        return r["分级建议"]==label
-                    return r["推荐等级"]==label
+            def double(r):
+                return "＋" in r["分级建议"]
+            def mixed_hit(r,t):
+                return t in r["分级建议"].split("＋") if double(r) else r["均衡版首选"]==t
+
+            for level in ("重点推荐","普通推荐"):
+                done=[(r,t) for r,t in settled if r["推荐等级"]==level]
+                pairs=[(r,t) for r,t in done if double(r)]
+                n=sum(r["推荐等级"]==level for r in rows)
+                d=sum(r["推荐等级"]==level and double(r) for r in rows)
+                lines.append(f"{level} {n} 场，首选命中 {metric(sum(r['均衡版首选']==t for r,t in done),len(done))}，"
+                             f"单双混合命中 {metric(sum(mixed_hit(r,t) for r,t in done),len(done))}，"
+                             f"双选 {d} 场，覆盖命中 {metric(sum(mixed_hit(r,t) for r,t in pairs),len(pairs))}。")
+            for label,belongs in (
+                ("合并单选",lambda r:r["推荐等级"] in ("重点推荐","普通推荐") and not double(r)),
+                ("双选覆盖",double),
+                ("暂不推荐组原首选",lambda r:r["分级建议"]=="暂不推荐"),
+            ):
                 done=[(r,t) for r,t in settled if belongs(r)]
-                hit=sum(t in r["分级建议"].split("＋") if label=="双选" else r["均衡版首选"]==t for r,t in done)
-                desc={"双选":"双选覆盖","暂不推荐":"暂不推荐组原首选"}.get(label,label)
-                lines.append(f"{desc} {sum(map(belongs,rows))} 场，命中 {metric(hit,len(done))}。")
+                lines.append(f"{label} {sum(map(belongs,rows))} 场，命中 {metric(sum(mixed_hit(r,t) for r,t in done),len(done))}。")
     elif "57L首选" in rows[0]:
         if any(r.get("57L首选") not in PICKS for r in rows):
             raise ValueError("57L 预测记录不完整")

@@ -109,6 +109,7 @@ def validate(day, table, page, expected):
         raise ValueError("重复比赛")
     start = datetime.combine(day, datetime.min.time()).replace(hour=12)
     for r in records:
+        units = None
         if day >= date(2026,12,21) and r.get("均衡版首选") not in ("主胜","平局","客胜"):
             raise ValueError("缺少均衡版正式首选")
         if day >= date(2026,12,21) or "均衡版首选" in r:
@@ -123,7 +124,9 @@ def validate(day, table, page, expected):
         if day >= date(2026,12,22) or "推荐等级" in r:
             level,action,reason = (r.get(k) for k in tiers.COLUMNS)
             if level in tiers.LEVELS[:2]:
-                ok = action == r.get("均衡版首选") and reason in ("顺向单选","反向单选")
+                ok = ((action == r.get("均衡版首选") and reason in ("顺向单选","反向单选"))
+                      or tiers.valid_display_pair(level, action, reason, r.get("均衡版首选"),
+                                                  r.get("最低平均初赔项"), units))
             elif level == "风险提示":
                 ok = ((action == "暂不推荐" and reason in ("无唯一低赔球队","首选落后超过10个百分点","未入选本批单选"))
                       or (action in ("主胜＋平局","平局＋客胜") and r.get("均衡版首选") in action.split("＋")
@@ -217,6 +220,8 @@ def prepare(day, folder, total, source, notes=(), *, previous=()):
     if graded:
         status["tiers"] = {k:sum(r["推荐等级"]==k for r in rows) for k in tiers.LEVELS}
         status["tier_double"] = sum("＋" in r["分级建议"] for r in rows)
+        status["tier_double_by_level"] = {
+            k:sum(r["推荐等级"]==k and "＋" in r["分级建议"] for r in rows) for k in tiers.LEVELS}
         lines += ["**"+tiers.summary([[r[k] for k in tiers.COLUMNS] for r in rows])+"**",
                   "双选单独统计命中，不计入首选命中，暂不推荐场次保留原首选供复盘。", ""]
     if model == VERSION:

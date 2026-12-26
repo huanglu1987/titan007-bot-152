@@ -58,6 +58,16 @@ class Formal57(unittest.TestCase):
             stats=noon.previous_noon.grade(day,table,scores[:1])
             self.assertIn("均衡版 正式首选 0/1"," ".join(stats))
             self.assertTrue(any(s.startswith("双选覆盖") and "1/1" in s for s in stats))
+            table[0].update(推荐等级="重点推荐",分级建议="主胜＋平局",均衡版首选="主胜")
+            table[1].update(推荐等级="普通推荐",分级建议="客胜＋平局",均衡版首选="客胜")
+            stats=noon.previous_noon.grade(day,table,scores[:2])
+            for level in ("重点推荐","普通推荐"):
+                line=next(s for s in stats if s.startswith(level))
+                self.assertIn("首选命中 0/1",line)
+                self.assertIn("单双混合命中 1/1",line)
+                self.assertIn("覆盖命中 1/1",line)
+            self.assertTrue(any(s.startswith("双选覆盖") and "2/2" in s for s in stats))
+            self.assertTrue(any(s.startswith("合并单选") and "暂无可结算场次" in s for s in stats))
             with self.assertRaises(ValueError):
                 archive.validate(day,files['matches.csv'].replace('均衡版首选' ,'缺项'),files['matches.html'],6)
 
@@ -72,6 +82,12 @@ class TierPolicy(unittest.TestCase):
                      row(8,[.34,.31,.35],2,0),row(9,[.33,.34,.33],1,1)])
         tiers.assign(rows)
         self.assertEqual([r["tier"][0] for r in rows[:6]],["重点推荐"]*2+["普通推荐"]*2+["重点推荐","普通推荐"])
+        self.assertEqual(rows[4]["tier"][:2],("重点推荐","平局＋主胜"))
+        self.assertEqual(rows[5]["tier"][:2],("普通推荐","平局＋主胜"))
+        summary=tiers.summary(r["tier"] for r in rows)
+        self.assertIn("重点推荐 3 场（单选 2 场、双选 1 场）",summary)
+        self.assertIn("普通推荐 3 场（单选 2 场、双选 1 场）",summary)
+        self.assertIn("风险提示 4 场（双选 2 场、暂不推荐 2 场）",summary)
         self.assertEqual([r["tier"][1] for r in rows[6:]],["平局＋客胜","暂不推荐","主胜＋平局","暂不推荐"])
         tiers.assign(rows[:1])
         self.assertEqual(rows[0]["tier"][1],"暂不推荐")
@@ -91,3 +107,21 @@ class TierPolicy(unittest.TestCase):
         self.assertEqual(rest[0]['tier'],('风险提示','主胜＋平局','低赔方不胜概率至少63%（原暂不推荐）'))
         self.assertEqual([r['tier'][1] for r in rest[1:]],['暂不推荐','暂不推荐','平局＋客胜'])
         self.assertEqual(rest[3]['tier'][2],'低赔方不胜概率至少65%')
+
+    def test_recommendation_pair_boundaries(self):
+        import tiers
+        focus,ordinary,risk=tiers.LEVELS
+        first,reason=tiers.supplemental_pair(focus,2,0,[.362,.26,.378])
+        self.assertEqual(first,"主胜＋客胜")
+        self.assertIn("低赔次选至少37.8%",reason)
+        self.assertIsNone(tiers.supplemental_pair(focus,2,0,[.363,.26,.377]))
+        self.assertEqual(tiers.supplemental_pair(focus,0,0,[.65,.217,.133])[0],"主胜＋平局")
+        self.assertIsNone(tiers.supplemental_pair(focus,0,0,[.65,.216,.134]))
+        self.assertEqual(tiers.supplemental_pair(ordinary,2,0,[.30,.306,.394])[0],"主胜＋客胜")
+        self.assertIsNone(tiers.supplemental_pair(ordinary,2,0,[.301,.306,.393]))
+        self.assertEqual(tiers.supplemental_pair(ordinary,0,0,[.65,.229,.121])[0],"主胜＋平局")
+        self.assertIsNone(tiers.supplemental_pair(risk,0,0,[.65,.25,.1]))
+        self.assertTrue(tiers.valid_display_pair(focus,first,reason,"主胜","客胜",[362,260,378]))
+        self.assertFalse(tiers.valid_display_pair(focus,"客胜＋主胜",reason,"主胜","客胜",[362,260,378]))
+        self.assertFalse(tiers.valid_display_pair(focus,first,reason,"主胜","客胜",[380,270,350]))
+        self.assertFalse(tiers.valid_display_pair(focus,first,"顺向单选","主胜","客胜",[362,260,378]))
