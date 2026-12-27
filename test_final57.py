@@ -112,7 +112,7 @@ class TierPolicy(unittest.TestCase):
         self.assertIn("风险提示 4 场（双选 2 场、暂不推荐 2 场）",summary)
         self.assertEqual([r["tier"][1] for r in rows[6:]],["平局＋客胜","暂不推荐","主胜＋平局","暂不推荐"])
         tiers.assign(rows[:1])
-        self.assertEqual(rows[0]["tier"][1],"暂不推荐")
+        self.assertEqual(rows[0]["tier"],("普通推荐","主胜",tiers.ORDINARY_HOLD_REASON))
 
     def test_dynamic_double(self):
         import tiers
@@ -181,6 +181,34 @@ class TierPolicy(unittest.TestCase):
         self.assertTrue(tiers.valid_coverage_pair(*row["tier"],"主胜","主胜",[580,260,160]))
         self.assertFalse(tiers.valid_coverage_pair("重点推荐",row["tier"][1],row["tier"][2],
                                                    "主胜","主胜",[580,260,160]))
+
+    def test_dynamic_ordinary_single_review(self):
+        import tiers
+        focus,ordinary,risk=tiers.LEVELS
+        rows=[]
+        def item(sid,level,action,reason,q):
+            row=dict(sid=sid,at="2026-12-28 15:00",balanced="主胜",tier=(level,action,reason))
+            rows.append((row,0,0,q))
+            return row
+        focus_rows=[item(i,focus,"主胜","顺向单选",[.60+i*.01,.19,.21-i*.01]) for i in range(6)]
+        for i in range(6,8):
+            item(i,focus,"主胜＋平局","原双选",[.60,.24,.16])
+        for i in range(8,13):
+            item(i,ordinary,"主胜＋平局","原双选",[.54,.26,.20])
+        held=item(13,risk,"暂不推荐","未入选本批单选",[.65,.18,.17])
+        covered=item(14,risk,"主胜＋平局","风险双选覆盖（非低赔次选至少20.0%，两项合计至少75%）",[.64,.205,.155])
+        legacy=item(15,risk,"主胜＋平局","低赔方不胜概率至少65%",[.64,.205,.155])
+        tiers.adjust_ordinary(rows)
+        self.assertEqual(focus_rows[0]["tier"],(ordinary,"主胜",tiers.ORDINARY_TRANSFER_REASON+"顺向单选"))
+        self.assertEqual(held["tier"],(ordinary,"主胜",tiers.ORDINARY_HOLD_REASON))
+        self.assertEqual(covered["tier"],(ordinary,"主胜",tiers.ORDINARY_REVIEW_REASON))
+        self.assertEqual(legacy["tier"][0],risk)
+        for row,fav,pick,q in rows:
+            level,action,reason=row["tier"]
+            if reason.startswith(tiers.ORDINARY_TRANSFER_REASON) or reason in (tiers.ORDINARY_HOLD_REASON,tiers.ORDINARY_REVIEW_REASON):
+                values=[round(v*1000) for v in q]
+                self.assertTrue(tiers.valid_ordinary_single(level,action,reason,"主胜","主胜",values))
+                self.assertFalse(tiers.valid_ordinary_single(level,action,reason,"主胜","主胜",[440,280,280]))
 
     def test_pages_share_the_dashboard(self):
         generated=Path(__file__).parent/'docs'/'index.html'

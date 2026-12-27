@@ -2,6 +2,7 @@
 from collections import Counter, defaultdict
 from itertools import accumulate
 from datetime import datetime, timedelta
+from math import ceil
 
 LABELS = ('主胜','平局','客胜')
 LEVELS = ('重点推荐','普通推荐','风险提示')
@@ -82,6 +83,10 @@ def coverage_pair(fav, pick, q):
 
 
 FOCUS_TRANSFER_REASON = '重点双选晋级排序转普通，'
+ORDINARY_TRANSFER_REASON = '重点边界单选转普通，'
+ORDINARY_HOLD_REASON = '风险单选补入（首选至少60%，落后最高概率不超过5个百分点）'
+ORDINARY_REVIEW_REASON = '风险双选单选复核（首选至少60%，次选至多21%，落后最高概率不超过5个百分点）'
+
 
 
 def valid_coverage_pair(level, action, reason, first, favorite, units):
@@ -103,6 +108,68 @@ def valid_coverage_pair(level, action, reason, first, favorite, units):
             and q[pick]+q[second]+.001 >= combined
             and q[second]+.002 >= max(q[i] for i in range(3) if i != pick)
             and max(q)-q[pick] <= gap+.002)
+
+def valid_ordinary_single(level, action, reason, first, favorite, units):
+    if (level != LEVELS[1] or first not in LABELS or action != first
+            or favorite not in (LABELS[0], LABELS[2]) or units is None or len(units) != 3):
+        return False
+    pick = LABELS.index(first)
+    q = [v/1000 for v in units]
+    if max(q)-q[pick] > .05+.002:
+        return False
+    if (reason or '').startswith(ORDINARY_TRANSFER_REASON):
+        direction = '顺向单选' if first == favorite else '反向单选'
+        return (reason == ORDINARY_TRANSFER_REASON+direction
+                and .49-.001 <= q[pick] <= .76+.001)
+    if q[pick]+.001 < .60:
+        return False
+    if reason == ORDINARY_HOLD_REASON:
+        return True
+    if reason != ORDINARY_REVIEW_REASON:
+        return False
+    second = max((i for i in range(3) if i!=pick),key=q.__getitem__)
+    _, combined, minimum, _, _ = coverage_thresholds(LEVELS[2], LABELS[second]==favorite)
+    return (q[second] <= .21+.001 and q[second]+.001 >= minimum
+            and q[pick]+q[second]+.001 >= combined)
+
+
+def adjust_ordinary(singles):
+    batches = defaultdict(list)
+    for r,fav,pick,q in singles:
+        day = (datetime.fromisoformat(r['at'])-timedelta(hours=12)).date()
+        batches[day].append((r,fav,pick,q))
+    focus,ordinary,risk = LEVELS
+    for group in batches.values():
+        original = [item for item in group if item[0]['tier'][0]==focus]
+        single = [item for item in original if '＋' not in item[0]['tier'][1]]
+        doubles = len(original)-len(single)
+        capacity = min(len(single)//4,max(0,len(original)-ceil(doubles/.30-1e-9)),max(0,len(single)-1))
+        eligible = sorted((item for item in single if .49<=item[3][item[2]]<=.76),
+                          key=lambda item:(item[3][item[2]],int(item[0]['sid'])))
+        for r,fav,pick,q in eligible[:capacity]:
+            _,action,reason = r['tier']
+            r['tier'] = (ordinary,action,ORDINARY_TRANSFER_REASON+reason)
+        for r,fav,pick,q in group:
+            if (r['tier'][:2]==(risk,'暂不推荐') and fav in (0,2) and q[pick]>=.60
+                    and max(q)-q[pick]<=.05+1e-10):
+                r['tier'] = (ordinary,r['balanced'],ORDINARY_HOLD_REASON)
+        normal = [r for r,fav,pick,q in group if r['tier'][0]==ordinary]
+        normal_doubles = sum('＋' in r['tier'][1] for r in normal)
+        needed = max(0,ceil(normal_doubles/.65-len(normal)-1e-9))
+        if not needed:
+            continue
+        candidates = []
+        for r,fav,pick,q in group:
+            if (r['tier'][0]!=risk or not r['tier'][2].startswith('风险双选覆盖（')
+                    or fav not in (0,2)):
+                continue
+            second = max(q[i] for i in range(3) if i!=pick)
+            if q[pick]>=.60 and second<=.21 and max(q)-q[pick]<=.05+1e-10:
+                candidates.append((r,pick,q[pick],second))
+        candidates.sort(key=lambda item:(-item[2],item[3],int(item[0]['sid'])))
+        for r,pick,_,_ in candidates[:needed]:
+            r['tier'] = (ordinary,LABELS[pick],ORDINARY_REVIEW_REASON)
+
 
 def select(items, mean, gap):
     # For each size, take the best feasible prefix from each side.
@@ -189,6 +256,7 @@ def assign(rows):
             if r['sid'] not in retain:
                 _,action,reason = r['tier']
                 r['tier'] = (LEVELS[1],action,FOCUS_TRANSFER_REASON+reason)
+    adjust_ordinary(singles)
     return rows
 
 def ordered(rows):
