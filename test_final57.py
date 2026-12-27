@@ -152,7 +152,7 @@ class TierPolicy(unittest.TestCase):
         import tiers
         focus, ordinary, risk = tiers.LEVELS
         examples = (
-            ([.56,.25,.19], 0, focus, "主胜＋平局"),
+            ([.56,.25,.19], 0, ordinary, "主胜＋平局"),
             ([.45,.34,.21], 0, ordinary, "主胜＋平局"),
             ([.50,.24,.26], 0, risk, "主胜＋客胜"),
             ([.44,.28,.28], 0, risk, "暂不推荐"),
@@ -170,6 +170,17 @@ class TierPolicy(unittest.TestCase):
                 self.assertFalse(tiers.valid_coverage_pair(level, action, reason, "主胜", "主胜", [440,280,280]))
                 self.assertFalse(tiers.valid_coverage_pair(level, "＋".join(action.split("＋")[::-1]), reason,
                                                           "主胜", "主胜", units))
+
+    def test_focus_promotion_priority_and_daily_limit(self):
+        import tiers
+        # A standalone pair has no original focus allocation and is transferred to ordinary.
+        row=dict(sid=99,at='2026-12-29 13:00',tierInput=[0,.58,.26,.16],balanced="主胜")
+        tiers.assign([row])
+        self.assertEqual(row["tier"][:2],("普通推荐","主胜＋平局"))
+        self.assertTrue(row["tier"][2].startswith(tiers.FOCUS_TRANSFER_REASON))
+        self.assertTrue(tiers.valid_coverage_pair(*row["tier"],"主胜","主胜",[580,260,160]))
+        self.assertFalse(tiers.valid_coverage_pair("重点推荐",row["tier"][1],row["tier"][2],
+                                                   "主胜","主胜",[580,260,160]))
 
     def test_pages_share_the_dashboard(self):
         generated=Path(__file__).parent/'docs'/'index.html'

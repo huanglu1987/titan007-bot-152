@@ -81,7 +81,13 @@ def coverage_pair(fav, pick, q):
     return None
 
 
+FOCUS_TRANSFER_REASON = '重点双选晋级排序转普通，'
+
+
 def valid_coverage_pair(level, action, reason, first, favorite, units):
+    if level == LEVELS[1] and (reason or '').startswith(FOCUS_TRANSFER_REASON):
+        level = LEVELS[0]
+        reason = reason.removeprefix(FOCUS_TRANSFER_REASON)
     if level not in PROMOTION_RULES or favorite not in (LABELS[0], LABELS[2]) or units is None or len(units) != 3:
         return False
     choices = (action or '').split('＋')
@@ -154,15 +160,35 @@ def assign(rows):
             source = '普通推荐' if r['tier'][0]==LEVELS[1] else '暂不推荐'
             r['tier'] = (LEVELS[2],'＋'.join(v for i,v in enumerate(LABELS) if i!=fav),
                          '低赔方不胜概率至少63%（原'+source+'）')
+    original_focus = Counter()
+    original_focus_pairs = Counter()
+    focus_additions = defaultdict(list)
     for r,fav,pick,q in singles:
         level = r['tier'][0]
+        day = (datetime.fromisoformat(r['at'])-timedelta(hours=12)).date()
         paired = supplemental_pair(level,fav,pick,q)
+        if level == LEVELS[0]:
+            original_focus[day] += 1
+            original_focus_pairs[day] += bool(paired)
         if paired:
             r['tier'] = (level,*paired)
         elif r['tier'][:2] == (LEVELS[2], '暂不推荐'):
             covered = coverage_pair(fav, pick, q)
             if covered:
                 r['tier'] = covered
+                if covered[0] == LEVELS[0]:
+                    second = max(q[i] for i in range(3) if i != pick)
+                    focus_additions[day].append((r,q[pick],q[pick]+second))
+    for day, additions in focus_additions.items():
+        # With x additional doubles, (old doubles + x)/(old focus total + x) <= 30%.
+        capacity = max(0,(3*original_focus[day]-10*original_focus_pairs[day])//7)
+        ranked = sorted((item for item in additions if item[1]>=.56),
+                        key=lambda item:(-item[2],int(item[0]['sid'])))
+        retain = {r['sid'] for r,_,_ in ranked[:capacity]}
+        for r,_,_ in additions:
+            if r['sid'] not in retain:
+                _,action,reason = r['tier']
+                r['tier'] = (LEVELS[1],action,FOCUS_TRANSFER_REASON+reason)
     return rows
 
 def ordered(rows):
