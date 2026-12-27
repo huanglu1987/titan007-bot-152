@@ -57,6 +57,20 @@ class Formal57(unittest.TestCase):
             self.assertIn('均衡版 正式首选',files['matches.html'])
             self.assertEqual(json.loads(files['status.json'])['primary_model'],'均衡版')
             self.assertEqual(json.loads(files['status.json'])['notes'],['测试批次提示'])
+            expanded = [r.copy() for r in table]
+            _, action, reason = tiers.coverage_pair(0, 0, [.50,.24,.26])
+            expanded[0].update({"推荐等级":"风险提示","分级建议":action,"筛选说明":reason,
+                                "均衡版首选":"主胜","最低平均初赔项":"主胜",
+                                "均衡版主胜概率":"50.0%","均衡版平局概率":"24.0%",
+                                "均衡版客胜概率":"26.0%","均衡版概率最高项":"主胜"})
+            out=StringIO()
+            writer=csv.DictWriter(out,fieldnames=expanded[0].keys())
+            writer.writeheader()
+            writer.writerows(expanded)
+            checked=archive.validate(day,out.getvalue(),files['matches.html'],6)
+            self.assertEqual(checked[0]["分级建议"],"主胜＋客胜")
+            self.assertEqual(checked[0]["筛选说明"],reason)
+
             raw=json.loads(re.search(r'<script id="dashboard-csv" type="application/json">([^<]+)</script>',files['matches.html'])[1])
             self.assertEqual(list(csv.DictReader(StringIO(raw))),table)
             self.assertIn('https://huanglu1987.github.io/titan007-bot-152/?day=2026-12-21',files['README.md'])
@@ -133,6 +147,29 @@ class TierPolicy(unittest.TestCase):
         self.assertFalse(tiers.valid_display_pair(focus,"客胜＋主胜",reason,"主胜","客胜",[362,260,378]))
         self.assertFalse(tiers.valid_display_pair(focus,first,reason,"主胜","客胜",[380,270,350]))
         self.assertFalse(tiers.valid_display_pair(focus,first,"顺向单选","主胜","客胜",[362,260,378]))
+
+    def test_pair_only_promotion_and_risk_coverage(self):
+        import tiers
+        focus, ordinary, risk = tiers.LEVELS
+        examples = (
+            ([.56,.25,.19], 0, focus, "主胜＋平局"),
+            ([.45,.34,.21], 0, ordinary, "主胜＋平局"),
+            ([.50,.24,.26], 0, risk, "主胜＋客胜"),
+            ([.44,.28,.28], 0, risk, "暂不推荐"),
+            ([.56,.25,.19], -1, risk, "暂不推荐"),
+        )
+        for i, (q, fav, level, action) in enumerate(examples):
+            row = dict(sid=i, at='2026-12-28 15:00', tierInput=[fav,*q], balanced="主胜")
+            tiers.assign([row])
+            self.assertEqual(row["tier"][:2], (level, action))
+            if "＋" in action:
+                reason = row["tier"][2]
+                units = [round(v*1000) for v in q]
+                self.assertTrue(tiers.valid_coverage_pair(level, action, reason, "主胜", "主胜", units))
+                self.assertFalse(tiers.valid_coverage_pair(level, action, "顺向单选", "主胜", "主胜", units))
+                self.assertFalse(tiers.valid_coverage_pair(level, action, reason, "主胜", "主胜", [440,280,280]))
+                self.assertFalse(tiers.valid_coverage_pair(level, "＋".join(action.split("＋")[::-1]), reason,
+                                                          "主胜", "主胜", units))
 
     def test_pages_share_the_dashboard(self):
         generated=Path(__file__).parent/'docs'/'index.html'

@@ -135,6 +135,9 @@ def validate(day, table, page, expected):
                                          "低赔方不胜概率至少63%（原暂不推荐）")))
             else:
                 ok = False
+            if not ok:
+                ok = tiers.valid_coverage_pair(level, action, reason, r.get("均衡版首选"),
+                                               r.get("最低平均初赔项"), units)
             if not ok or "分级建议" not in page:
                 raise ValueError("均衡版分级不完整或与首选冲突")
         if day >= date(2026,12,18) and r.get("赛事编号") not in LEAGUES:

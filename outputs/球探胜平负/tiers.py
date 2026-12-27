@@ -46,6 +46,58 @@ def valid_display_pair(level, action, reason, first, favorite, units):
             and q[pick] + q[second] + .001 >= combined
             and q[second] + .002 >= max(q[i] for i in range(3) if i != pick))
 
+PROMOTION_RULES = {
+    '重点推荐': (.54, .72, .05),
+    '普通推荐': (.32, .78, .10),
+    '风险提示': (0., .75, 1.),
+}
+
+
+def coverage_thresholds(level, favorite_second):
+    first, combined, gap = PROMOTION_RULES[level]
+    if level in PAIR_RULES:
+        _, nonfavorite, favorite = PAIR_RULES[level]
+    else:
+        nonfavorite, favorite = .20, .34
+    minimum = favorite if favorite_second else nonfavorite
+    kind = '低赔次选' if favorite_second else '非低赔次选'
+    details = f'{kind}至少{minimum:.1%}，两项合计至少{combined:.0%}'
+    if level in PAIR_RULES:
+        reason = f'双选晋级（首选至少{first:.0%}，{details}）'
+    else:
+        reason = f'风险双选覆盖（{details}）'
+    return first, combined, minimum, gap, reason
+
+
+def coverage_pair(fav, pick, q):
+    if fav not in (0, 2):
+        return None
+    second = max((i for i in range(3) if i != pick), key=q.__getitem__)
+    for level in LEVELS:
+        first, combined, minimum, gap, reason = coverage_thresholds(level, second == fav)
+        if (q[pick] >= first and q[pick]+q[second] >= combined
+                and q[second] >= minimum and max(q)-q[pick] <= gap+1.e-10):
+            return level, LABELS[pick]+'＋'+LABELS[second], reason
+    return None
+
+
+def valid_coverage_pair(level, action, reason, first, favorite, units):
+    if level not in PROMOTION_RULES or favorite not in (LABELS[0], LABELS[2]) or units is None or len(units) != 3:
+        return False
+    choices = (action or '').split('＋')
+    if (len(choices) != 2 or choices[0] != first or first not in LABELS
+            or choices[1] not in LABELS or choices[1] == first):
+        return False
+    pick, second = (LABELS.index(k) for k in choices)
+    minimum_first, combined, minimum_second, gap, expected = coverage_thresholds(level, choices[1] == favorite)
+    q = [v/1000 for v in units]
+    # Retain the original rounded-probability tolerance used by the archive.
+    return (reason == expected and q[pick]+.001 >= minimum_first
+            and q[second]+.001 >= minimum_second
+            and q[pick]+q[second]+.001 >= combined
+            and q[second]+.002 >= max(q[i] for i in range(3) if i != pick)
+            and max(q)-q[pick] <= gap+.002)
+
 def select(items, mean, gap):
     # For each size, take the best feasible prefix from each side.
     ranked = sorted((v for v in items if v[2] <= gap + 1e-12), key=lambda v:-v[1])
@@ -107,6 +159,10 @@ def assign(rows):
         paired = supplemental_pair(level,fav,pick,q)
         if paired:
             r['tier'] = (level,*paired)
+        elif r['tier'][:2] == (LEVELS[2], '暂不推荐'):
+            covered = coverage_pair(fav, pick, q)
+            if covered:
+                r['tier'] = covered
     return rows
 
 def ordered(rows):
