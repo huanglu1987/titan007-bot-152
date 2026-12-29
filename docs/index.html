@@ -382,28 +382,29 @@ function initEvents(){
 
 // Pages reads the immutable daily files that the existing noon workflow already archives.
 async function publicFetch(url,options){const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),8500);try{return await fetch(url,{...options,signal:controller.signal});}finally{clearTimeout(timer);}}
-async function getPublic(path){
+async function getPublic(path,ref='reports'){
+ const base=ref==='reports'?csvBase:csvBase.slice(0,-'reports/'.length)+ref+'/';
  const options={cache:'no-store',credentials:'omit'};let first;
- try{first=await publicFetch(csvBase+path+'?view='+Date.now(),options);if(first.ok)return await first.text();}catch{}
- try{const second=await publicFetch(apiBase+path+'?ref=reports',{...options,headers:{Accept:'application/vnd.github.raw+json'}});if(second.ok)return await second.text();if(second.status===404||first?.status===404)throw new Error('该日期暂无正式午报');throw new Error('读取公开档案失败（'+second.status+'）');}
+ try{first=await publicFetch(base+path+'?view='+Date.now(),options);if(first.ok)return await first.text();}catch{}
+ try{const second=await publicFetch(apiBase+path+'?ref='+ref,{...options,headers:{Accept:'application/vnd.github.raw+json'}});if(second.ok)return await second.text();if(second.status===404||first?.status===404)throw new Error('该日期暂无正式午报');throw new Error('读取公开档案失败（'+second.status+'）');}
  catch(err){if(first?.status===404)throw new Error('该日期暂无正式午报');if(err instanceof TypeError||err.name==='AbortError')throw new Error('网络连接失败，请点击查看重试。');throw err;}
 }
 function validDay(day){return /^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day));}
 function nextDay(day){const date=new Date(day+'T00:00:00Z');date.setUTCDate(date.getUTCDate()+1);return date.toISOString().slice(0,10);}
 function clearReport(){state.records=[];state.visible=[];state.csv='';$('dash-tools').hidden=true;$('back-filters').hidden=true;$('list').replaceChildren();$('empty').hidden=true;$('raw-report').hidden=true;$('action-status').hidden=true;$('copy-fallback').hidden=true;previousLines([]);notices([]);lotteryPanel(null);}
-async function showPublic(requested){
+async function showPublic(requested,ref='reports'){
  const serial=++state.request;clearReport();status('正在读取公开午报…');$('source').textContent='公开归档';$('range').textContent=requested?'北京时间 '+requested+' 午报':'正在读取最新午报';
  try{
   let day=requested;
   if(!day){const index=await getPublic('README.md');const hit=index.match(/^\[打开 (\d{4}-\d{2}-\d{2}) 报告目录\]/m);if(!hit)throw new Error('最新正式午报日期无法核实');day=hit[1];}
   if(!validDay(day))throw new Error('日期格式无效');
-  const meta=JSON.parse(await getPublic(day+'/status.json'));
+  const meta=JSON.parse(await getPublic(day+'/status.json',ref));
   if(meta.date!==day||!['本机 ORCA','云端补跑'].includes(meta.source)||!Number.isInteger(meta.matches)||meta.matches<0)throw new Error('正式午报日期、来源或场数异常');
-  let raw='',rows=[];if(meta.matches){raw=await getPublic(day+'/matches.csv');rows=parseCsv(raw);if(rows.length!==meta.matches)throw new Error('报告场数与公开回执不一致');}
+  let raw='',rows=[];if(meta.matches){raw=await getPublic(day+'/matches.csv',ref);rows=parseCsv(raw);if(rows.length!==meta.matches)throw new Error('报告场数与公开回执不一致');}
   if(serial!==state.request)return;
   const range='北京时间 '+day+' 12:00 至 '+nextDay(day)+' 12:00 前 · 188项白名单赛事 · 固定五家初赔';$('range').textContent=range;$('source').textContent=meta.source;$('report-day').value=day;$('raw-report').href=gitBase+day;$('raw-report').hidden=false;
   previousLines(Array.isArray(meta.previous_noon)?meta.previous_noon:[]);notices(Array.isArray(meta.notes)?meta.notes:[]);lotteryPanel(meta.lottery14);status('已读取 '+meta.matches+' 场正式赛前预测。');
-  const newUrl=new URL(location.href);newUrl.searchParams.set('day',day);history.replaceState(null,'',newUrl);
+  const newUrl=new URL(location.href);newUrl.searchParams.set('day',day);if(ref==='reports')newUrl.searchParams.delete('revision');history.replaceState(null,'',newUrl);
   if(!rows.length){$('empty').hidden=false;$('empty').textContent='该日没有符合条件的比赛。';return;}
   if(!rows[0][f.tier]){$('empty').hidden=false;$('empty').textContent='该日沿用早期报告格式，请打开原始归档查看。';return;}
   const normalized=normalize(rows);const totals=groupMetrics(normalized);
@@ -416,7 +417,10 @@ async function showPublic(requested){
 initEvents();
 if(context.mode==='pages'){
  $('date-controls').hidden=false;$('load-date').addEventListener('click',()=>showPublic($('report-day').value));$('load-latest').addEventListener('click',()=>showPublic(''));
- const day=new URL(location.href).searchParams.get('day')||'';if(validDay(day))$('report-day').value=day;showPublic(day);
+ // A corrected report can pin its own files while settlement stays live.
+ const params=new URL(location.href).searchParams,day=params.get('day')||'',revision=params.get('revision')||'';
+ if(validDay(day))$('report-day').value=day;
+ showPublic(day,validDay(day)&&/^[0-9a-f]{40}$/.test(revision)?revision:'reports');
 }else{
  const previous=[...document.querySelectorAll('.previous-noon')];const lines=previous.map(n=>n.textContent);previous.forEach(n=>n.remove());previousLines(lines);notices(context.issues||[]);
  try{const raw=JSON.parse($('dashboard-csv').textContent),rows=parseCsv(raw);if(rows.length!==context.count)throw new Error('报告场次与 CSV 不一致');loadRecords(normalize(rows),raw,context.filename);status('');}catch(err){status(err.message||'无法加载报告。',true);}
