@@ -381,8 +381,7 @@ def run(day=None,prepare=False):
         except Exception as error:
             output={'issue':issue_record(issue),'status':'不完整','matches':[],
                     'notes':[f'赛前模型数据核验未完成（{type(error).__name__}）']}
-        output['plans']=plans.make_plans(output['matches'])
-        output['merged']={game:plans.merge_tickets(plan) for game,plan in output['plans'].items()}
+        output['plans'],output['merged']=plans.five_plans(output['matches'])
         output['notes'].extend(source_notes)
         archived.append(public_issue(output))
         if prepare:

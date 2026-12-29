@@ -111,6 +111,40 @@ class DualPlans(unittest.TestCase):
             data['issues'][0]['plans']['nine'].update(update)
             with self.assertRaises(ValueError):archive.validate_lottery(DAY,data)
 
+    def test_five_slips_for_each_game_and_settlement(self):
+        from itertools import product
+        from settle_lottery import score
+        for valid in (8,11,14):
+            data=self.build(valid)
+            issue=data['issues'][0]
+            entries=[dict(fixture=m,model={'tierInput':[0,.5,.25,.25]}) for m in issue['matches'] if 'sid' in m]
+            old=issue['plans']
+            issue['plans'],issue['merged']=archive.plans.five_plans(entries)
+            self.assertEqual(set(old),set(issue['plans']))
+            archive.validate_lottery(DAY,data)
+            for key,plan in issue['plans'].items():
+                self.assertEqual(plan['numbers'],old[key]['numbers'])
+                rows=issue['merged'][key]
+                self.assertEqual(len(rows),5)
+                self.assertTrue(all(r['count']>1 for r in rows))
+                lines=[''.join(x) for r in rows for x in product(*r['row'])]
+                self.assertEqual(len(set(lines)),75)
+                self.assertCountEqual(lines,plan['tickets'])
+                self.assertEqual(plan['cost'],150)
+                draw=list('3'*14)
+                for slot,code in zip(plan['numbers'],lines[-1]):draw[slot-1]=code
+                self.assertEqual(score(plan,''.join(draw))['first'],1)
+            if old:
+                text=archive.lottery_section(data)
+                self.assertEqual(text.count('五张复式'),len(old))
+                self.assertNotIn('最少',text)
+                self.assertIn('留空场号',text)
+                broken=deepcopy(data)
+                del broken['issues'][0]['merged']
+                with self.assertRaises(ValueError):archive.validate_lottery(DAY,broken)
+                issue['merged']['nine'].pop()
+                with self.assertRaises(ValueError):archive.validate_lottery(DAY,data)
+
     def test_minimum_and_lossless_merge(self):
         from itertools import product
         # Four variable fields allow at most 54 entries in a proper box.

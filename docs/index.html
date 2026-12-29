@@ -241,25 +241,27 @@ function showMerged(card,issue,game,label){
  const rows=issue.merged?.[game];
  if(!rows?.length)return;
  const slots=issue.plans[game].numbers;
+ const five=issue.plans[game].format==='five-v1',unit=five?'张':'行';
  const numbers=Array.from({length:14},(_,i)=>i+1);
  const padded=n=>String(n).padStart(2,'0');
  const single=rows.filter(r=>r.count===1).length;
  const detail=put(card,'details');
- put(detail,'summary','','最少 '+rows.length+' 行 · 复式 '+(rows.length-single)+' 行＋单式 '+single+' 行');
- put(detail,'p','muted','每行独立，1倍。橙色格内数字全选，原75注无需再填。');
+ detail.open=five;
+ put(detail,'summary','',five?'五张复式 · 每张1倍':'最少 '+rows.length+' 行 · 复式 '+(rows.length-single)+' 行＋单式 '+single+' 行');
+ put(detail,'p','muted',five?'每张独立，橙色格内数字全选。75注明细仅供核对，请勿重复填写。':'每行独立，1倍。橙色格内数字全选，原75注无需再填。');
  if(game==='nine')put(detail,'p','muted','留空场号 '+numbers.filter(n=>!slots.includes(n)).map(padded).join(' '));
  const progress=put(detail,'p','lottery-budget');
- const csv=[['行号',...numbers.map(n=>'第'+padded(n)+'场'),'注数','金额（元）']];
- const button=put(detail,'button','','导出合并表 CSV');
+ const csv=[[unit+'号',...numbers.map(n=>'第'+padded(n)+'场'),'注数','金额（元）']];
+ const button=put(detail,'button','',five?'导出五张复式 CSV':'导出合并表 CSV');
  button.type='button';
- button.onclick=()=>download(csv.map(row=>row.map(csvCell).join(',')).join('\r\n'),issue.number+'-'+label+'-合并表.csv');
- const update=()=>{progress.textContent='本页已核对 '+detail.querySelectorAll('input:checked').length+' / '+rows.length+' 行';};
+ button.onclick=()=>download(csv.map(row=>row.map(csvCell).join(',')).join('\r\n'),issue.number+'-'+label+(five?'-五张复式.csv':'-合并表.csv'));
+ const update=()=>{progress.textContent='本页已核对 '+detail.querySelectorAll('input:checked').length+' / '+rows.length+' '+unit;};
  rows.forEach(({row,count},i)=>{
   const cells=numbers.map(n=>row[slots.indexOf(n)]??'');
   csv.push([i+1,...cells,count,2*count]);
   const slip=put(detail,'label','slip');
   const check=put(slip,'input');check.type='checkbox';check.onchange=update;
-  put(slip,'strong','','第'+padded(i+1)+'行 · '+count+'注 · '+2*count+'元');
+  put(slip,'strong','','第'+padded(i+1)+unit+' · '+count+'注 · '+2*count+'元');
   const grid=put(slip,'span','slip-grid');
   cells.forEach((cell,j)=>{
    const b=put(grid,'b',!cell?'blank':cell.length>1?'multi':'');
@@ -277,14 +279,15 @@ function showPlan(block,issue,game,label){
  put(card,'p','slots','场号 '+slots.join(' '));
  showMerged(card,issue,game,label);
  const detail=put(card,'details');
- put(detail,'summary','','查看全部75注');
+ const five=plan.format==='five-v1';
+ put(detail,'summary','',five?'核对五张展开的75注':'查看全部75注');
  put(detail,'p','muted','每行一注，按上方场号顺序从左到右读取');
  put(detail,'pre','',plan.tickets.map((line,i)=>String(i+1).padStart(2,'0')+'   '+line).join('\n'));
  const button=put(card,'button','','导出75注 CSV');
  button.type='button';
  button.onclick=()=>{
   const rows=[['注号',...slots.map(n=>'第'+n+'场')],...plan.tickets.map((line,i)=>[i+1,...line])];
-  download(rows.map(row=>row.map(csvCell).join(',')).join('\r\n'),issue.number+'-'+label+'.csv');
+  download(rows.map(row=>row.map(csvCell).join(',')).join('\r\n'),issue.number+'-'+label+(five?'-五张展开':'')+'.csv');
  };
 }
 function drawPanel(host,records){
@@ -327,6 +330,7 @@ function lotteryPanel(data){
   const source=safeLink(issue.source);if(source){const link=put(block,'a','','官方期次公告');link.href=source;link.target='_blank';link.rel='noopener noreferrer';}
   if(issue.plans&&Object.keys(issue.plans).length){
    put(block,'p','','均衡版 · 两套方案任选其一，每注2元。3 主胜，1 平局，0 客胜。');
+   if(issue.revisionNote)put(block,'p','lottery-budget',issue.revisionNote);
    showPlan(block,issue,'sfc','14场胜负彩');
    showPlan(block,issue,'nine','任选9');
    table(block,['号','对阵','任选9','首选','主胜','平局','客胜','开球（北京）'],issue.matches.map(m=>[String(m.number).padStart(2,'0'),m.home+'－'+m.away,issue.plans.nine.numbers.includes(m.number)?'入选':'—',m.first||'—',...(m.probabilities||['—','—','—']),m.kickoff?.slice(5)||m.day]));

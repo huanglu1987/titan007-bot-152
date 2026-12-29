@@ -5,6 +5,9 @@ from itertools import combinations, product
 import json
 import math
 import re
+import subprocess
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 GAMES = {'sfc': ('14场胜负彩', 14), 'nine': ('任选9', 9)}
 CODES = '310'
@@ -37,29 +40,85 @@ def choose_nine(prob):
     return max(states.items(), key=lambda item: (item[1][0], -item[0][1]))[1][1]
 
 
-def make_plans(entries):
+def selected_games(entries):
     import numpy as np
     if len(entries) < 9:
-        return {}
+        return
     numbers = [e['fixture']['number'] for e in entries]
     q = np.asarray([e['model']['tierInput'][1:] for e in entries], dtype=float)
     if q.shape != (len(entries), 3) or not np.isfinite(q).all() or (q < 0).any() or not np.allclose(q.sum(1), 1, atol=1e-6):
         raise ValueError('足彩概率异常')
     q = q / q.sum(1, keepdims=True)
-    plans = {}
     for game, (_, n) in GAMES.items():
         if len(entries) < n:
             continue
         chosen = range(14) if n == 14 else choose_nine(q)
+        yield game, [numbers[j] for j in chosen], q[list(chosen)]
+
+
+def make_plans(entries):
+    """Original unconstrained Top 75 for historical comparisons."""
+    plans = {}
+    for game, slots, selected in selected_games(entries):
         # Extending any discarded prefix cannot outrank all 75 better prefixes
         # when extended by the same suffix. Stable ties use 3,1,0 order.
         prefixes = [(1., '')]
-        for j in chosen:
-            extended = [(p * v, line + code) for p, line in prefixes for code, v in zip(CODES, q[j])]
+        for row in selected:
+            extended = [(p * v, line + code) for p, line in prefixes for code, v in zip(CODES, row)]
             prefixes = sorted(extended, key=lambda pair: -pair[0])[:LINES]
-        plans[game] = dict(numbers=[numbers[j] for j in chosen], tickets=[s for _, s in prefixes],
+        plans[game] = dict(numbers=slots, tickets=[s for _, s in prefixes],
                            cost=2 * LINES, lines=LINES)
     return plans
+
+
+FIVE = 'five-v1'
+
+
+def five_plans(entries):
+    """Run the backtested five-slip partition on unrounded prematch probabilities."""
+    import numpy as np
+    jobs = []
+    for game, slots, q in selected_games(entries):
+        order = np.argsort(-q, axis=1, kind='stable')
+        # Zero is the DP sentinel for an unreachable allocation.
+        ranked = np.maximum(np.take_along_axis(q, order, axis=1), 1e-18)
+        jobs.append((game, slots, order, ranked))
+    if not jobs:
+        return {}, {}
+    payload = ''.join(str(len(slots))+' '+' '.join(map(str, q.ravel().tolist()))+'\n'
+                      for _, slots, _, q in jobs)
+    with TemporaryDirectory(prefix='lottery-five-') as tmp:
+        binary = Path(tmp)/'solver'
+        source = Path(__file__).with_name('lottery_five.cpp')
+        subprocess.run(['/usr/bin/c++', '-std=c++17', '-O3', '-ffp-contract=off', str(source),
+                        '-o', str(binary)], check=True, timeout=60)
+        output = subprocess.run([str(binary)], input=payload, capture_output=True, text=True,
+                                check=True, timeout=60).stdout.splitlines()
+    plans, merged = {}, {}
+    for (game, slots, order, q), line in zip(jobs, output, strict=True):
+        fields = line.split()
+        if len(fields) != 16:
+            raise ValueError('五张复式求解输出不完整')
+        rows, mass = [], 0.
+        for i in range(1, 16, 3):
+            count, offsets, widths = fields[i:i+3]
+            cells, factors = [], []
+            for j, a, b in zip(range(len(slots)), offsets, reversed(widths), strict=True):
+                lo, hi = int(a), int(a)+int(b)
+                if not 0 <= lo < hi <= 3:
+                    raise ValueError('复式选择超出胜平负范围')
+                cells.append(''.join(CODES[k] for k in sorted(order[j, lo:hi])))
+                factors.append(sum(q[j, lo:hi]))
+            rows.append(dict(row=cells, count=int(count)))
+            mass += math.prod(factors)
+        if not math.isclose(mass, float(fields[0]), rel_tol=1e-9):
+            raise ValueError('五张复式的概率核验失败')
+        rows.sort(key=lambda item: -item['count'])
+        tickets = [''.join(t) for item in rows for t in product(*item['row'])]
+        plan = dict(numbers=slots, tickets=tickets, lines=LINES, cost=2*LINES, format=FIVE)
+        verify_merged(plan, rows)
+        plans[game], merged[game] = plan, rows
+    return plans, merged
 
 
 def validate_plans(issue, generated):
@@ -83,6 +142,8 @@ def validate_plans(issue, generated):
                 or len(set(tickets)) != LINES or any(not re.fullmatch('[310]{%d}' % n, line) for line in tickets)):
             raise ValueError('足彩场号、金额或75注组合异常')
 
+        if 'format' in plan and (plan['format'] != FIVE or game not in issue.get('merged', {})):
+            raise ValueError('缺少五张复式或方案版本错误')
     if 'merged' in issue:
         if set(issue['merged']) != set(plans):
             raise ValueError('合并表与玩法不符')
@@ -91,6 +152,8 @@ def validate_plans(issue, generated):
 
 
 def verify_merged(plan, rows):
+    if plan.get('format') == FIVE and (len(rows) != 5 or any(item['count'] < 2 for item in rows)):
+        raise ValueError('每套须恰好五张且每张均为复式')
     expanded = Counter()
     for item in rows:
         cells = item['row']
@@ -155,7 +218,10 @@ def describe(plans, full=False, merged=None):
         if merged and game in merged:
             items = merged[game]
             single = sum(r['count'] == 1 for r in items)
-            lines.append(f"最少{len(items)}行 · {len(items)-single}行复式＋{single}行单式。每行独立，连写数字全勾，1倍。")
+            if plan.get('format') == FIVE:
+                lines.append('五张复式 · 每张1倍，连写数字全勾。左起为张号、各场选择、注数和金额。')
+            else:
+                lines.append(f"最少{len(items)}行 · {len(items)-single}行复式＋{single}行单式。每行独立，连写数字全勾，1倍。")
             if game == 'nine':
                 blanks = ' '.join(f'{n:02d}' for n in range(1, 15) if n not in plan['numbers'])
                 lines.append(f"留空场号 {blanks}")

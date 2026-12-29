@@ -149,6 +149,7 @@ def lottery_section(data,full=False):
     for issue in data['issues']:
         lines.extend([f'### 第{issue["number"]}期 · 北京时间 {issue["closing"]} 停售',f'[官方期次公告]({issue["source"]})'])
         if issue.get('plans'):
+            if issue.get('revisionNote'):lines.append(safe(issue['revisionNote']))
             lines.extend(plans.describe(issue['plans'],full,issue.get('merged')))
             if not full:lines.append(f"[打开两种方案的逐注明细]({VIEW}?day={data['date']}#lottery14)")
         elif issue['state']=='complete':
