@@ -319,14 +319,22 @@ function drawPanel(host,records){
   const runner=game==='sfc'?' · 最高13场 '+done.filter(r=>r.results.sfc.best===13).length+'期':'';
   put(section,'p','',label+' · 全中 '+hit+'/'+done.length+'期'+percent+runner+' · 待核 '+(rows.length-done.length)+'期');
  }
- const details=put(section,'details');put(details,'summary','','逐期开奖与命中注数');
+ const settled=all.flatMap(row=>Object.values(row.results||{})).filter(r=>Number.isInteger(r.net));
+ const amount=n=>n.toLocaleString('zh-CN')+'元';
+ if(settled.length){
+  const sum=k=>settled.reduce((acc,r)=>acc+r[k],0);
+  put(section,'p','lottery-budget','五张版模拟累计 · 投入 '+amount(sum('cost'))+' · 奖金 '+amount(sum('winnings'))+' · 税前净盈亏 '+amount(sum('net')));
+  put(section,'p','muted','按每套150元统计已核方案。待核期次和历史回测不计入。');
+ }
+ const details=put(section,'details');put(details,'summary','','逐期开奖、命中场数与模拟奖金');
  for(const row of all){
   const item=put(details,'p','');
   const link=put(item,'a','','第'+row.number+'期');link.href='?day='+row.day+'#lottery14';
   if(!row.results){item.append(' · '+row.drawing+' 开奖 · 待核');continue;}
-  item.append(' · '+row.draw);
+  item.append(' · '+(row.drawn||row.drawing)+' · '+row.draw);
   for(const [key,r] of Object.entries(row.results)){
-   put(details,'p','',(key==='sfc'?'14场':'任选9')+' · 最高命中 '+r.best+' 场 · 一等奖 '+r.first+' 注'+(key==='sfc'?' · 二等奖 '+r.second+' 注':''));
+   if(r.perSlip)put(details,'p','muted',(key==='sfc'?'14场':'任选9')+'第1至5张命中 '+r.perSlip.join('、')+' 场');
+   put(details,'p','',(key==='sfc'?'14场':'任选9')+' · 最高命中 '+r.best+' 场 · 一等奖 '+r.first+' 注'+(key==='sfc'?' · 二等奖 '+r.second+' 注':'')+(Number.isInteger(r.net)?' · 奖金 '+amount(r.winnings)+' · 税前净额 '+amount(r.net):''));
   }
  }
 }
@@ -334,6 +342,12 @@ function lotteryPanel(data){
  const host=$('lottery14');host.replaceChildren();host.hidden=true;
  if(!data)return;
  const serial=state.request;
+ if(data.tracking?.some(line=>line.includes('五张版模拟核奖')||line.includes('暂不计入盈亏'))){
+  host.hidden=false;
+  const review=put(host,'section','lottery-issue');
+  put(review,'h3','','当日午报 · 足彩核奖');
+  for(const line of data.tracking)put(review,'p','',line);
+ }
  if(data.schema===2)getPublic('lottery-results.json').then(text=>{
   if(serial===state.request)drawPanel(host,JSON.parse(text));
  }).catch(()=>{if(serial===state.request){host.hidden=false;put(host,'p','muted','开奖跟踪暂时无法读取。');}});

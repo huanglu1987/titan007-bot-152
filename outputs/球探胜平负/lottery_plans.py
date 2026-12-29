@@ -1,6 +1,7 @@
 """Shared contracts for the two alternative 75-line plans and their public results."""
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 from itertools import combinations, product
 import json
 import math
@@ -235,35 +236,70 @@ def describe(plans, full=False, merged=None):
     return lines
 
 
-def tracking_summary(records):
+def tracking_summary(records, report_day=None):
+    zone = ZoneInfo('Asia/Shanghai')
+    day = report_day or datetime.now(zone).date()
     lines = []
+    totals = {game: [0, 0] for game in GAMES}
+    pending = []
+    for r in sorted(records.values(), key=lambda x: x.get('number', '')):
+        if not r.get('results') or not r.get('drawn'):
+            if r.get('drawing', '9999-12-31') < str(day):
+                pending.append(r['number'])
+            continue
+        drawn = date.fromisoformat(r['drawn'])
+        if drawn >= day:
+            continue
+        checked = datetime.fromisoformat(r['checked']).astimezone(zone)
+        due = max(drawn + timedelta(days=1), checked.date() + timedelta(days=int(checked.hour >= 12)))
+        details = []
+        cost = gross = 0
+        for game, result in r['results'].items():
+            totals[game][0] += result['cost']
+            totals[game][1] += result['winnings']
+            cost += result['cost']
+            gross += result['winnings']
+            title, n = GAMES[game]
+            slips = '、'.join(map(str, result['perSlip']))
+            awards = f"一等奖 {result['first']} 注"
+            if game == 'sfc':
+                awards += f"，二等奖 {result['second']} 注"
+            details.append(f"{title} · 第1至5张命中 {slips} 场，最高 {result['best']}/{n}，"
+                           f"{awards}，奖金 {result['winnings']:,} 元，本期净额 {result['net']:+,} 元")
+        if due == day:
+            lines.append(f"第{r['number']}期 · {drawn} 开奖 · 五张版模拟核奖")
+            lines.extend(details)
+            lines.append(f'本期投入 {cost:,} 元，奖金 {gross:,} 元，税前净盈亏 {gross-cost:+,} 元')
+    if pending:
+        lines.append('第'+'、'.join(pending)+'期赛果或奖金待核，暂不计入盈亏。')
     for game, (label, _) in GAMES.items():
         rows = [r for r in records.values() if game in r['games']]
         if not rows:
             continue
-        results = [r['results'][game] for r in rows if 'results' in r]
+        results = [r['results'][game] for r in rows if r.get('drawn') and r['drawn'] < str(day) and r.get('results')]
         counts = f'已核 {len(results)} 期，待核 {len(rows)-len(results)} 期'
-        top = sum(r['first'] > 0 for r in results)
-        counts += f'，全中 {top} 期'
+        counts += f'，全中 {sum(x["first"] > 0 for x in results)} 期'
         if game == 'sfc':
-            counts += f'，最高13场 {sum(r["best"] == 13 for r in results)} 期'
+            counts += f'，最高13场 {sum(x["best"] == 13 for x in results)} 期'
+        cost, gross = totals[game]
+        if cost:
+            counts += f'，累计税前净盈亏 {gross-cost:+,} 元'
         lines.append(label + ' · ' + counts)
-    done = [r for r in records.values() if 'results' in r]
-    if done:
-        latest = max(done, key=lambda r: r['number'])
-        for game, result in latest['results'].items():
-            awards = f"一等奖 {result['first']} 注"
-            if game == 'sfc':
-                awards += f"，二等奖 {result['second']} 注"
-            lines.append(f"第{latest['number']}期 {GAMES[game][0]} · 最高命中 {result['best']} 场，{awards}")
+    cost, gross = map(sum, zip(*totals.values()))
+    if cost:
+        lines.append(f'正式五张版模拟累计 · 投入 {cost:,} 元，奖金 {gross:,} 元，税前净盈亏 {gross-cost:+,} 元。'
+                     '每套150元，仅计已核期次，不含历史回测。')
     return lines
 
 
 def latest_tracking():
     import httpx
-    try:
-        response = httpx.get(PUBLIC + LEDGER, timeout=6)
-        response.raise_for_status()
-        return tracking_summary(json.loads(response.content))
-    except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError):
-        return ['足彩开奖跟踪暂时无法读取，待核。']
+    urls = [PUBLIC + LEDGER, 'https://api.github.com/repos/huanglu1987/titan007-bot-152/contents/'+LEDGER+'?ref=reports']
+    for url in urls:
+        try:
+            response = httpx.get(url, timeout=6, headers={'Accept':'application/vnd.github.raw+json'})
+            response.raise_for_status()
+            return tracking_summary(json.loads(response.content))
+        except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError):
+            continue
+    return ['足彩开奖跟踪暂时无法读取，待核。']

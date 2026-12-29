@@ -180,6 +180,47 @@ class DualPlans(unittest.TestCase):
         self.assertEqual(score(plan,'3'*14),dict(best=14,first=1,second=2))
         self.assertEqual(score({'numbers':[1,2,3,4,5,6,7,8,14],'tickets':['3'*8+'0']},'3'*13+'0')['first'],1)
 
+    def test_prize_units_and_distinct_winning_lines(self):
+        import settle_lottery as tracker
+        from itertools import product
+        # 27 + 4*12 lines, with mutually exclusive prefixes.
+        blocks=[list(prefix)+['3']*8+tail for prefix,tail in
+                [('333',['310','310','310'])]+[(s,['31','31','310']) for s in ('133','033','313','303')]]
+        rows=[dict(row=r,count=27 if i==0 else 12) for i,r in enumerate(blocks)]
+        plan=dict(numbers=list(range(1,15)),format='five-v1',cost=150,lines=75,
+                  tickets=[''.join(x) for row in blocks for x in product(*row)])
+        prizes=tracker.amounts(['487','15,175','8,417','376','45,424','243'])
+        result=tracker.account('sfc',plan,rows,'3'*14,prizes)
+        self.assertEqual(result['perSlip'],[14,13,13,13,13])
+        self.assertEqual((result['first'],result['second']),(1,10))
+        self.assertEqual(result['net'],15175+10*376-150)
+        miss=tracker.account('sfc',plan,rows,'0'*14,prizes)
+        self.assertEqual((miss['winnings'],miss['net']),(0,-150))
+        with self.assertRaises(ValueError):tracker.amounts(['1','—','1','2','1','3'])
+        with self.assertRaises(ValueError):tracker.account('sfc',plan,rows,'3'*14,[0]*6)
+
+    def test_next_day_no_issue_pending_late_and_balances(self):
+        from lottery_plans import tracking_summary
+        r=dict(number='26190',games=['sfc','nine'],drawing='2026-12-31',drawn='2026-12-31',
+               checked='2026-12-31T21:11:00+08:00',results={
+                   'sfc':dict(best=13,first=0,second=2,perSlip=[13,12,10,11,11],cost=150,winnings=400,net=250),
+                   'nine':dict(best=8,first=0,second=0,perSlip=[8,7,7,6,6],cost=150,winnings=0,net=-150)})
+        records={'26190':r,'26191':dict(number='26191',games=['nine'],drawing='2026-12-31')}
+        def text(d):return chr(10).join(tracking_summary(records,date.fromisoformat(d)))
+        self.assertNotIn('奖金',text('2026-12-31'))
+        msg=text('2027-01-01')
+        self.assertIn('第26190期',msg)
+        self.assertIn('二等奖 2 注',msg)
+        self.assertIn('第26191期赛果或奖金待核',msg)
+        self.assertIn('投入 300 元，奖金 400 元，税前净盈亏 +100 元',msg)
+        self.assertIn('13、12、10、11、11',msg)
+        self.assertNotIn('第26190期',text('2027-01-02'))
+        self.assertIn('累计税前净盈亏 -150 元',text('2027-01-02'))
+        r['checked']='2027-01-02T16:00:00+08:00'
+        self.assertIn('第26190期',text('2027-01-03'))
+        data=dict(state='no_issue',tracking=msg.splitlines())
+        self.assertIn('第26190期',archive.lottery_section(data))
+
     def test_conflicting_draw_stays_pending(self):
         import settle_lottery as tracker
         with patch.object(tracker,'detail',return_value='0'*14):
