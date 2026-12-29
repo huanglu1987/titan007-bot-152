@@ -36,7 +36,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install --disable-pip-version-check -r requirements.txt
-      - run: python -B -m unittest test_combo test_clean5 test_final57
+      - run: python -B -m unittest test_combo test_clean5 test_final57 test_lottery_archive
+      - run: python -B -m unittest discover -s 'outputs/球探胜平负' -p test_lottery14.py
   report:
     if: inputs.verify_only != true && github.ref == 'refs/heads/main' && github.repository == 'huanglu1987/titan007-bot-152' && github.repository_id == '1497829434'
     runs-on: ubuntu-24.04
@@ -73,6 +74,7 @@ jobs:
         name: 球探 均衡版 正式首选及 29.3、双重匹配 Top30、纯初赔预测及 33、31.3 风险提示
         env:
           REPORT_DAY: ${{ steps.second.outputs.day }}
+          LOTTERY_ONLY: ${{ steps.second.outputs.lottery_only }}
         run: python -u cloud.py
       - if: steps.second.outputs.run == 'true'
         name: 核对并归档到 reports 分支

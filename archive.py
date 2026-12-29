@@ -1,9 +1,11 @@
 """本机和 GitHub 共用的午报校验与原子归档。只读写指定仓库的 reports 分支。"""
 import csv
+import base64
 import hashlib
 import html
 import io
 import json
+import math
 import os
 import re
 import subprocess
@@ -70,6 +72,99 @@ def present(files):
 
 
 GROUPS = ("三方一致","两方一致","三方各异","未齐")
+LOTTERY_BEGIN='<!-- lottery14 -->'
+LOTTERY_END='<!-- /lottery14 -->'
+LOTTERY_FINAL={'complete','no_issue','closed'}
+
+
+def validate_lottery(day,data):
+    if (data.get('schema')!=1 or data.get('date')!=str(day) or data.get('model')!='均衡版' or data.get('budget')!=150
+            or data.get('state') not in LOTTERY_FINAL|{'incomplete','unavailable'} or not isinstance(data.get('issues'),list)):
+        raise ValueError('足彩日期、版本或预算异常')
+    if data.get('source') not in ('https://www.sporttery.cn/ctzc/zcgg/','https://www.wztc.cn/zczq/'):
+        raise ValueError('足彩期次来源异常')
+    generated=datetime.fromisoformat(data['generated'])
+    if generated.tzinfo is not None or generated.date()!=day:raise ValueError('足彩生成日期异常')
+    if re.search(r'/Users/|/home/runner/|file://|github_pat_|gh[pousr]_[A-Za-z0-9]{20}|-----BEGIN .*PRIVATE KEY',json.dumps(data,ensure_ascii=False)):
+        raise ValueError('足彩报告发现本机信息或疑似凭据')
+    issues=data['issues'];numbers=[]
+    if data['state'] in ('no_issue','unavailable') and issues:raise ValueError('足彩无期次状态与数据不符')
+    if data['state'] in ('complete','closed') and not issues:raise ValueError('足彩缺期次')
+    for issue in issues:
+        number=issue['number'];numbers.append(number)
+        closing=datetime.fromisoformat(issue['closing'])
+        if not re.fullmatch(r'\d{5}',number) or closing.date()!=day or closing.tzinfo is not None:
+            raise ValueError('足彩期号或停售日期异常')
+        if not issue['source'].startswith(('https://www.sporttery.cn/ctzc/zcgg/','https://www.wztc.cn/system/')):
+            raise ValueError('足彩来源不是指定的公开体彩公告')
+        matches=issue['matches'];state=issue['state']
+        if [x['number'] for x in matches]!=list(range(1,15)) or state not in ('complete','incomplete','closed'):
+            raise ValueError('足彩必须按官方顺序保留14场')
+        if len({(m['league'],m['home'],m['away'],m['day']) for m in matches})!=14:
+            raise ValueError('足彩赛事身份重复')
+        if state=='complete':
+            if generated>=closing:raise ValueError('足彩方案生成晚于停售')
+            count=1;ids=[]
+            for match in matches:
+                ids.append(match['sid']);kick=datetime.fromisoformat(match['kickoff']);forecast=datetime.fromisoformat(match['forecast_at'])
+                if kick.date().isoformat()!=match['day'] or not forecast<=generated or not forecast<min(kick,closing) or kick<=generated:
+                    raise ValueError('足彩赛前预测时点异常')
+                probabilities=match['probabilities'];choices=match['choices']
+                if len(probabilities)!=3 or not all(re.fullmatch(r'\d+(?:\.\d+)?%',x) for x in probabilities):raise ValueError('足彩概率格式异常')
+                probs=[float(x[:-1]) for x in probabilities]
+                if any(not math.isfinite(x) or not 0<=x<=100 for x in probs) or abs(sum(probs)-100)>.11:raise ValueError('足彩胜平负概率不符')
+                code={'主胜':'3','平局':'1','客胜':'0'}.get(match['first'])
+                if not 1<=len(choices)<=3 or len(set(choices))!=len(choices) or not set(choices)<={'3','1','0'} or code not in choices:
+                    raise ValueError('足彩复式选择不包含正式首选')
+                count*=len(choices)
+            if len(set(ids))!=14 or count!=issue['lines'] or count*2!=issue['cost'] or issue['cost']>150:
+                raise ValueError('足彩复式注数、金额或比赛编号异常')
+        elif any(m.get('choices') for m in matches) or 'cost' in issue or 'lines' in issue:
+            raise ValueError('不完整足彩期次不得附投注方案')
+    if len(set(numbers))!=len(numbers):raise ValueError('足彩期次重复')
+    if data['state']=='complete' and any(i['state']!='complete' for i in issues):raise ValueError('足彩完成状态不一致')
+    if data['state']=='closed' and any(i['state']!='closed' for i in issues):raise ValueError('足彩停售状态不一致')
+    return data
+
+
+def lottery_section(data):
+    if data['state']=='no_issue':return ''
+    lines=['## 传统足彩14场胜负彩']
+    if data['state']=='unavailable':lines.append('官方期次或赛前数据尚未核实。')
+    for issue in data['issues']:
+        lines.extend([f'### 第{issue["number"]}期 · 北京时间 {issue["closing"]} 停售',f'[官方期次公告]({issue["source"]})'])
+        if issue['state']=='complete':
+            lines.append(f'**均衡版 · {issue["lines"]}注 · 合计¥{issue["cost"]}**（3=主胜，1=平局，0=客胜；每期预算不超过150元）')
+        elif issue['state']=='closed':lines.append('已停售，未生成新方案。')
+        else:lines.append('赛前模型数据不完整，未生成整期复式方案。')
+        for match in issue['matches']:
+            name=f'{match["number"]:02d}. {safe(match["home"])}－{safe(match["away"])}'
+            if 'probabilities' in match:
+                name+=f'　{match["kickoff"][5:]}　胜/平/负 {" / ".join(match["probabilities"])}，首选 {match["first"]}'
+                if match.get('choices'):name+='，复式 '+ '/'.join(match['choices'])
+            else:name+='　赛前模型数据未核实'
+            lines.append(name)
+        lines.extend('数据提示：'+safe(note) for note in issue.get('notes',[]))
+    lines.extend('数据提示：'+safe(note) for note in data.get('notes',[]))
+    return '\n\n'.join(lines)
+
+
+def lottery_files(day,folder):
+    path=folder.parent/'14场胜负彩'/f'{day}.json'
+    if not path.is_file():return {}
+    data=validate_lottery(day,json.loads(path.read_text()))
+    return {'lottery14.json':json.dumps(data,ensure_ascii=False,indent=2)+'\n'}
+
+
+def append_lottery(day,files,source):
+    manifest=validate_lottery(day,json.loads(source))
+    meta=json.loads(files['status.json']);meta['lottery14']=manifest
+    readme=files['README.md']
+    if LOTTERY_BEGIN in readme:
+        readme=readme.split(LOTTERY_BEGIN,1)[0].rstrip()+'\n'
+    section=lottery_section(manifest)
+    if section:readme+=f'\n{LOTTERY_BEGIN}\n{section}\n{LOTTERY_END}\n'
+    return {**files,'status.json':json.dumps(meta,ensure_ascii=False,indent=2)+'\n','README.md':readme,'lottery14.json':source}
 
 
 def validate_third(r):
@@ -334,6 +429,8 @@ def prepare(day, folder, total, source, notes=(), *, previous=()):
     else:
         lines.append(files["empty.txt"])
     files["README.md"] = "\n".join(lines) + "\n"
+    lottery=lottery_files(day,folder)
+    if lottery:files=append_lottery(day,files,lottery['lottery14.json'])
     return files
 
 
@@ -342,14 +439,38 @@ def blob_id(s):
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
 
 
+def read_blob(sha):
+    obj=api('/git/blobs/'+sha)
+    if obj.get('encoding')!='base64':raise ValueError('远端文件编码异常')
+    text=base64.b64decode(obj['content']).decode('utf-8')
+    if blob_id(text)!=sha:raise ValueError('远端文件散列不符')
+    return text
+
+
+def lottery_state(day,files):
+    if 'lottery14.json' not in files:return None
+    return validate_lottery(day,json.loads(read_blob(files['lottery14.json'])))['state']
+
+
 def publish(day, files, trial=False):
     key = ("trial-" if trial else "") + str(day)
     for attempt in range(3):
         try:
             head, base, existing = state(key)
             if present(existing):
-                print("已归档，保留首次成功结果", key)
-                return
+                prior_lottery=lottery_state(day,existing) if 'lottery14.json' in files else None
+                if 'lottery14.json' not in files or prior_lottery in LOTTERY_FINAL:
+                    print("已归档，保留首次成功结果", key)
+                    return
+                new_lottery=validate_lottery(day,json.loads(files['lottery14.json']))
+                if prior_lottery=='incomplete' and new_lottery['state']=='unavailable':
+                    print('保留已有足彩缺项结果',key);return
+                # Supplement only the official report's metadata and summary. The
+                # original normal match CSV/HTML and their content hashes stay intact.
+                original={name:read_blob(existing[name]) for name in ('status.json','README.md')}
+                files=append_lottery(day,original,files['lottery14.json'])
+            elif not present(files):
+                raise RuntimeError('常规午报尚未归档，不能单独附加足彩结果')
             if day != today():
                 raise RuntimeError("已跨日，拒绝写入过期午报")
             payload = {key + "/" + k: v for k, v in files.items()}
@@ -380,7 +501,8 @@ def check():
     key = ("trial-" if trial else "") + str(now.date())
     for i in range(3):
         try:
-            done = present(state(key)[2])
+            existing=state(key)[2];normal_done=present(existing)
+            done=normal_done and lottery_state(now.date(),existing) in LOTTERY_FINAL
             break
         except (RuntimeError, subprocess.TimeoutExpired):
             if i == 2:
@@ -389,10 +511,11 @@ def check():
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
         print(f"run={'false' if done else 'true'}",file=out)
         print("day=" + str(now.date()),file=out)
+        print(f"lottery_only={'true' if normal_done and not done else 'false'}",file=out)
     if done:
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
             print(f"[{key} 已有核验通过的午报]({LINK}/{key})，本次跳过云端预测。",file=out)
-        print("已有午报，跳过云端预测。")
+        print("已有常规午报及足彩期次确认，跳过云端预测。")
 
 
 if __name__ == "__main__":
@@ -403,10 +526,12 @@ if __name__ == "__main__":
         dest = Path("bundle")
         files = {p.name: p.read_bytes().decode() for p in dest.iterdir()
                  if p.is_file() and not p.is_symlink() and p.name in
-                 ("matches.csv", "matches.html", "README.md", "status.json", "empty.txt")}
-        meta = json.loads(files["status.json"])
-        if not present(files) or meta["date"] != str(day) or meta["model"] != VERSION:
-            raise ValueError("报告日期或版本不符")
-        if meta["matches"]:
-            validate(day, files["matches.csv"], files["matches.html"], meta["matches"])
+                 ("matches.csv", "matches.html", "README.md", "status.json", "empty.txt", "lottery14.json")}
+        if 'lottery14.json' in files:validate_lottery(day,json.loads(files['lottery14.json']))
+        if set(files)!={'lottery14.json'}:
+            meta = json.loads(files["status.json"])
+            if not present(files) or meta["date"] != str(day) or meta["model"] != VERSION:
+                raise ValueError("报告日期或版本不符")
+            if meta["matches"]:
+                validate(day, files["matches.csv"], files["matches.html"], meta["matches"])
         publish(day, files, os.environ.get("TRIAL") == "true")

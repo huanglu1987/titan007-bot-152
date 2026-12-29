@@ -20,6 +20,7 @@ import bot152
 import bot293
 import predict152 as official
 from report import export_html
+import lottery14
 
 
 def outcome_model(start):
@@ -326,6 +327,12 @@ def main():
             print("。".join(notes))
     else:
         publish(rows, start, end, notes, excluded, missed, previous=previous)
+    # A lottery issue is an independent, fixed 14-match selection that can
+    # extend beyond the ordinary report's 24-hour window.
+    try:
+        lottery14.run(start.date(),prepare=preparing)
+    except Exception as exc:
+        print(f"足彩14场：官方期次或赛前模型数据核验未完成（{type(exc).__name__}：{exc}），正常足球午报仍有效。")
 
 
 if __name__ == "__main__":

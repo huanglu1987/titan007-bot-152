@@ -18,6 +18,7 @@ overflow-wrap:anywhere}.notice{background:#fff8e8;border-left:3px solid #b97d22;
 @media(max-width:650px){.tier-nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.tier-button{display:flex;flex-direction:column;align-items:flex-start;padding:8px 6px;gap:3px}.tier-button .label{font-size:12px;white-space:nowrap}.tier-button .metric{font-size:24px;line-height:1.16}.tier-button .breakdown{font-size:10px;line-height:1.35;margin-top:0}.metric-part{display:block;white-space:nowrap}.metric-part+.metric-part::before{content:none}.tier-button[data-tier=""] .breakdown{display:none}.masthead{padding:15px 0 18px}.brand{margin-bottom:6px}}
 .back-filters{position:fixed;z-index:2;right:max(16px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));border:1px solid #0a6556;color:white;background:#0a6556;padding:10px 14px;border-radius:7px;font-size:13px;box-shadow:0 2px 10px #27413938}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+.lottery-section{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}.lottery-section h2{margin-bottom:10px;color:var(--green)}.lottery-issue+ .lottery-issue{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}.lottery-issue h3{font-size:16px;margin-bottom:6px}.lottery-issue p{margin:5px 0;overflow-wrap:anywhere;font-size:13px}.lottery-budget{font-weight:750;color:var(--green)}.lottery-section .table-scroll{overflow-x:auto;margin:8px 0}.lottery-section table{border-collapse:collapse;width:100%;font-size:13px}.lottery-section th,.lottery-section td{white-space:nowrap;padding:7px 6px;border-bottom:1px solid var(--line);text-align:right}.lottery-section th{background:#f1f6f3;color:var(--muted)}.lottery-section th:nth-child(2),.lottery-section td:nth-child(2){text-align:left}.lottery-section td:last-child{font-weight:750;color:var(--green)}
 </style></head><body>
 <header class="masthead"><div class="wrap">
  <div class="mast-top"><div><div class="brand">球探胜平负 · 均衡版 正式首选</div><h1>比赛推荐</h1><p id="range" class="range">正在读取正式午报</p></div><span id="source" class="source-badge">公开归档</span></div>
@@ -26,6 +27,7 @@ overflow-wrap:anywhere}.notice{background:#fff8e8;border-left:3px solid #b97d22;
 <main class="wrap">
  <section id="previous" class="previous" hidden><button id="previous-toggle" class="previous-toggle" aria-expanded="false" aria-controls="previous-data" type="button"><b>昨日准确率</b><span id="previous-short">展开统计 ＋</span></button><div id="previous-data" class="previous-data" hidden></div></section>
  <div id="notices" class="notice" hidden></div>
+ <section id="lottery14" class="lottery-section" hidden></section>
  <div id="load-state" class="status-line" role="status" aria-live="polite"></div>
  <section id="dash-tools" hidden>
   <nav id="tier-nav" class="tier-nav" aria-label="推荐等级"></nav>
@@ -226,6 +228,21 @@ function loadRecords(records,raw,filename){
 function optionalPanel(button,body){const open=button.getAttribute('aria-expanded')!=='true';button.setAttribute('aria-expanded',String(open));body.hidden=!open;return open;}
 function previousLines(lines){const p=$('previous'),body=$('previous-data');body.replaceChildren();p.hidden=!lines.length;if(!lines.length)return;for(const line of lines)put(body,'p','',line);const key=lines.find(l=>l.includes('均衡版 正式首选'))||lines[0];$('previous-short').dataset.label=key;$('previous-short').textContent=key+'　＋';$('previous-toggle').setAttribute('aria-expanded','false');body.hidden=true;}
 function notices(lines){const e=$('notices');e.replaceChildren();for(const line of lines.filter(Boolean))put(e,'p','',line);e.hidden=!e.childElementCount;}
+function lotteryPanel(data){
+ const host=$('lottery14');host.replaceChildren();host.hidden=true;
+ if(!data||data.state==='no_issue')return;
+ host.hidden=false;put(host,'h2','','传统足彩14场胜负彩');
+ if(data.state==='unavailable')put(host,'p','muted','官方期次尚未核实。');
+ for(const issue of data.issues||[]){
+  const block=put(host,'section','lottery-issue');put(block,'h3','','第'+issue.number+'期 · '+issue.closing+' 停售');
+  const source=safeLink(issue.source);if(source){const link=put(block,'a','','官方期次公告');link.href=source;link.target='_blank';link.rel='noopener noreferrer';}
+  if(issue.state==='complete')put(block,'p','lottery-budget','均衡版 · '+issue.lines+'注 · ¥'+issue.cost+'（3 胜 / 1 平 / 0 负）');
+  else put(block,'p','muted',issue.state==='closed'?'已停售，未生成方案。':'赛前模型数据不足，未生成整期方案。');
+  table(block,['号','对阵','开球（北京）','主胜','平局','客胜','首选','复式'],(issue.matches||[]).map(m=>[String(m.number).padStart(2,'0'),m.home+'－'+m.away,m.kickoff?.slice(5)||m.day,...(m.probabilities||['—','—','—']),m.first||'—',(m.choices||[]).join('/')||'—']));
+  for(const note of issue.notes||[])put(block,'p','muted',note);
+ }
+ for(const note of data.notes||[])put(host,'p','muted',note);
+}
 function status(msg,error=false){const el=$('load-state');el.textContent=msg;el.classList.toggle('error',error);el.hidden=!msg;}
 function actionStatus(msg){const e=$('action-status');e.textContent=msg;e.hidden=!msg;}
 function download(content,name){const blob=new Blob(['\uFEFF',content.replace(/^\uFEFF/,'')],{type:'text/csv;charset=utf-8'});const href=URL.createObjectURL(blob);const a=elem('a');a.href=href;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),2000);}
@@ -273,7 +290,7 @@ async function getPublic(path){
 }
 function validDay(day){return /^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(Date.parse(day));}
 function nextDay(day){const date=new Date(day+'T00:00:00Z');date.setUTCDate(date.getUTCDate()+1);return date.toISOString().slice(0,10);}
-function clearReport(){state.records=[];state.visible=[];state.csv='';$('dash-tools').hidden=true;$('back-filters').hidden=true;$('list').replaceChildren();$('empty').hidden=true;$('raw-report').hidden=true;$('action-status').hidden=true;$('copy-fallback').hidden=true;previousLines([]);notices([]);}
+function clearReport(){state.records=[];state.visible=[];state.csv='';$('dash-tools').hidden=true;$('back-filters').hidden=true;$('list').replaceChildren();$('empty').hidden=true;$('raw-report').hidden=true;$('action-status').hidden=true;$('copy-fallback').hidden=true;previousLines([]);notices([]);lotteryPanel(null);}
 async function showPublic(requested){
  const serial=++state.request;clearReport();status('正在读取公开午报…');$('source').textContent='公开归档';$('range').textContent=requested?'北京时间 '+requested+' 午报':'正在读取最新午报';
  try{
@@ -285,7 +302,7 @@ async function showPublic(requested){
   let raw='',rows=[];if(meta.matches){raw=await getPublic(day+'/matches.csv');rows=parseCsv(raw);if(rows.length!==meta.matches)throw new Error('报告场数与公开回执不一致');}
   if(serial!==state.request)return;
   const range='北京时间 '+day+' 12:00 至 '+nextDay(day)+' 12:00 前 · 188项白名单赛事 · 固定五家初赔';$('range').textContent=range;$('source').textContent=meta.source;$('report-day').value=day;$('raw-report').href=gitBase+day;$('raw-report').hidden=false;
-  previousLines(Array.isArray(meta.previous_noon)?meta.previous_noon:[]);notices(Array.isArray(meta.notes)?meta.notes:[]);status('已读取 '+meta.matches+' 场正式赛前预测。');
+  previousLines(Array.isArray(meta.previous_noon)?meta.previous_noon:[]);notices(Array.isArray(meta.notes)?meta.notes:[]);lotteryPanel(meta.lottery14);status('已读取 '+meta.matches+' 场正式赛前预测。');
   const newUrl=new URL(location.href);newUrl.searchParams.set('day',day);history.replaceState(null,'',newUrl);
   if(!rows.length){$('empty').hidden=false;$('empty').textContent='该日没有符合条件的比赛。';return;}
   if(!rows[0][f.tier]){$('empty').hidden=false;$('empty').textContent='该日沿用早期报告格式，请打开原始归档查看。';return;}
