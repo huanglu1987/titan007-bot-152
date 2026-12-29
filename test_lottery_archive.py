@@ -4,6 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 import json
+import os
 import unittest
 
 import archive
@@ -58,6 +59,22 @@ class LotteryArchive(unittest.TestCase):
              patch('cloud.noon.lottery14.run',side_effect=write),patch('cloud.noon.collect') as collect:
             files=cloud.generate(DAY,False,True)
         collect.assert_not_called();self.assertEqual(set(files),{'lottery14.json'})
+
+    def test_local_priority_gate_retries_only_lottery_when_needed(self):
+        class FixedDateTime(datetime):
+            @classmethod
+            def now(cls,tz=None):return datetime(2026,12,29,12,17,tzinfo=tz)
+        existing={'status.json':'abc','README.md':'def','matches.csv':'1','matches.html':'2'}
+        with TemporaryDirectory() as tmp:
+            output=Path(tmp)/'output';summary=Path(tmp)/'summary'
+            env={'GITHUB_EVENT_NAME':'schedule','TRIAL':'false','GITHUB_OUTPUT':str(output),'GITHUB_STEP_SUMMARY':str(summary)}
+            with patch.dict(os.environ,env),patch('archive.datetime',FixedDateTime),patch('archive.state',return_value=(None,None,existing)):
+                archive.check()
+            self.assertEqual(output.read_text(),f'run=true\nday={DAY}\nlottery_only=true\n')
+            output.write_text('')
+            with patch.dict(os.environ,env),patch('archive.datetime',FixedDateTime),patch('archive.state',return_value=(None,None,existing)),patch('archive.lottery_state',return_value='complete'):
+                archive.check()
+            self.assertEqual(output.read_text(),f'run=false\nday={DAY}\nlottery_only=false\n')
 
 
 if __name__=='__main__':unittest.main()

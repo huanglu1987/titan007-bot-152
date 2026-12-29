@@ -75,6 +75,7 @@ GROUPS = ("三方一致","两方一致","三方各异","未齐")
 LOTTERY_BEGIN='<!-- lottery14 -->'
 LOTTERY_END='<!-- /lottery14 -->'
 LOTTERY_FINAL={'complete','no_issue','closed'}
+LOTTERY_START=date(2026,12,29)
 
 
 def validate_lottery(day,data):
@@ -499,10 +500,11 @@ def check():
         raise RuntimeError("仍在本机优先时段，停止补跑")
     trial = os.environ.get("TRIAL") == "true"
     key = ("trial-" if trial else "") + str(now.date())
+    lottery_enabled=now.date()>=LOTTERY_START
     for i in range(3):
         try:
             existing=state(key)[2];normal_done=present(existing)
-            done=normal_done and lottery_state(now.date(),existing) in LOTTERY_FINAL
+            done=normal_done and (not lottery_enabled or lottery_state(now.date(),existing) in LOTTERY_FINAL)
             break
         except (RuntimeError, subprocess.TimeoutExpired):
             if i == 2:
@@ -511,7 +513,7 @@ def check():
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
         print(f"run={'false' if done else 'true'}",file=out)
         print("day=" + str(now.date()),file=out)
-        print(f"lottery_only={'true' if normal_done and not done else 'false'}",file=out)
+        if lottery_enabled:print(f"lottery_only={'true' if normal_done and not done else 'false'}",file=out)
     if done:
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
             print(f"[{key} 已有核验通过的午报]({LINK}/{key})，本次跳过云端预测。",file=out)
