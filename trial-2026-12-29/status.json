@@ -1,0 +1,343 @@
+{
+  "date": "2026-12-29",
+  "model": "29.3",
+  "source": "云端试跑",
+  "matches": 58,
+  "double": 12,
+  "created": "2026-12-29T15:50:01+08:00",
+  "primary_model": "均衡版",
+  "tiers": {
+    "重点推荐": 17,
+    "普通推荐": 6,
+    "风险提示": 35
+  },
+  "tier_double": 22,
+  "tier_double_by_level": {
+    "重点推荐": 5,
+    "普通推荐": 4,
+    "风险提示": 13
+  },
+  "notes": [
+    "固定五家有效初赔不齐，已排除 4 场。",
+    "有 1 个新增比赛日的历史数据未取到，最近一次缺失为 2026-12-24"
+  ],
+  "upset_model": "33",
+  "draw_model": "31.3",
+  "opportunity_model": "15.2",
+  "third": "纯初赔",
+  "groups": {
+    "三方一致": 24,
+    "两方一致": 31,
+    "三方各异": 3,
+    "未齐": 0
+  },
+  "dualPure": 17,
+  "parallel": "双重匹配Top30",
+  "agree": 31,
+  "split": 27,
+  "missing": 0,
+  "dual30": 21,
+  "cross30": 8,
+  "lottery14": {
+    "schema": 1,
+    "date": "2026-12-29",
+    "state": "complete",
+    "source": "https://www.wztc.cn/zczq/",
+    "model": "均衡版",
+    "budget": 150,
+    "generated": "2026-12-29T15:50:01",
+    "issues": [
+      {
+        "number": "26190",
+        "opening": "2026-12-27 20:00",
+        "closing": "2026-12-29 22:00",
+        "drawing": "2026-12-31",
+        "source": "https://www.wztc.cn/system/2026/12/23/105894056.shtml",
+        "state": "complete",
+        "matches": [
+          {
+            "number": 1,
+            "league": "英超",
+            "home": "赫尔城",
+            "away": "利兹联",
+            "day": "2026-12-30",
+            "sid": 3004024,
+            "kickoff": "2026-12-30 03:30",
+            "forecast_at": "2026-12-29 15:49:46",
+            "probabilities": [
+              "19.1%",
+              "26.7%",
+              "54.2%"
+            ],
+            "first": "客胜",
+            "choices": [
+              "0"
+            ]
+          },
+          {
+            "number": 2,
+            "league": "英超",
+            "home": "埃弗顿",
+            "away": "曼彻斯特城",
+            "day": "2026-12-30",
+            "sid": 3004022,
+            "kickoff": "2026-12-30 04:15",
+            "forecast_at": "2026-12-29 15:49:46",
+            "probabilities": [
+              "17.1%",
+              "21.1%",
+              "61.8%"
+            ],
+            "first": "客胜",
+            "choices": [
+              "0"
+            ]
+          },
+          {
+            "number": 3,
+            "league": "英超",
+            "home": "考文垂",
+            "away": "布伦特福德",
+            "day": "2026-12-31",
+            "sid": 3004020,
+            "kickoff": "2026-12-31 03:30",
+            "forecast_at": "2026-12-29 15:50:01",
+            "probabilities": [
+              "22.0%",
+              "24.3%",
+              "53.7%"
+            ],
+            "first": "客胜",
+            "choices": [
+              "0"
+            ]
+          },
+          {
+            "number": 4,
+            "league": "英超",
+            "home": "水晶宫",
+            "away": "伯恩茅斯",
+            "day": "2026-12-31",
+            "sid": 3004021,
+            "kickoff": "2026-12-31 03:30",
+            "forecast_at": "2026-12-29 15:50:01",
+            "probabilities": [
+              "25.9%",
+              "25.3%",
+              "48.8%"
+            ],
+            "first": "客胜",
+            "choices": [
+              "3",
+              "0"
+            ]
+          },
+          {
+            "number": 5,
+            "league": "英超",
+            "home": "富勒姆",
+            "away": "阿森纳",
+            "day": "2026-12-31",
+            "sid": 3004023,
+            "kickoff": "2026-12-31 03:30",
+            "forecast_at": "2026-12-29 15:50:01",
+            "probabilities": [
+              "14.6%",
+              "21.3%",
+              "64.1%"
+            ],
+            "first": "客胜",
+            "choices": [
+              "0"
+            ]
+          },
+          {
+            "number": 6,
+            "league": "英超",
+            "home": "曼彻斯特联",
+            "away": "桑德兰",
+            "day": "2026-12-31",
+            "sid": 3004026,
+            "kickoff": "2026-12-31 03:30",
+            "forecast_at": "2026-12-29 15:50:01",
+            "probabilities": [
+              "60.7%",
+              "22.0%",
+              "17.3%"
+            ],
+            "first": "主胜",
+            "choices": [
+              "3"
+            ]
+          },
+          {
+            "number": 7,
+            "league": "英超",
+            "home": "纽卡斯尔联",
+            "away": "诺丁汉森林",
+            "day": "2026-12-31",
+            "sid": 3004027,
+            "kickoff": "2026-12-31 03:30",
+            "forecast_at": "2026-12-29 15:50:01",
+            "probabilities": [
+              "45.5%",
+              "26.9%",
+              "27.6%"
+            ],
+            "first": "主胜",
+            "choices": [
+              "3",
+              "1",
+              "0"
+            ]
+          },
+          {
+            "number": 8,
+            "league": "英超",
+            "home": "阿斯顿维拉",
+            "away": "利物浦",
+            "day": "2026-12-31",
+            "sid": 3004019,
+            "kickoff": "2026-12-31 04:15",
+            "forecast_at": "2026-12-29 15:50:01",
+            "probabilities": [
+              "35.0%",
+              "24.3%",
+              "40.7%"
+            ],
+            "first": "主胜",
+            "choices": [
+              "3",
+              "0"
+            ]
+          },
+          {
+            "number": 9,
+            "league": "英超",
+            "home": "伊普斯维奇",
+            "away": "切尔西",
+            "day": "2026-12-31",
+            "sid": 3004025,
+            "kickoff": "2026-12-31 04:15",
+            "forecast_at": "2026-12-29 15:50:01",
+            "probabilities": [
+              "17.6%",
+              "21.3%",
+              "61.1%"
+            ],
+            "first": "客胜",
+            "choices": [
+              "0"
+            ]
+          },
+          {
+            "number": 10,
+            "league": "英冠",
+            "home": "斯旺西",
+            "away": "女王公园巡游者",
+            "day": "2026-12-30",
+            "sid": 3008438,
+            "kickoff": "2026-12-30 03:45",
+            "forecast_at": "2026-12-29 15:49:46",
+            "probabilities": [
+              "43.9%",
+              "26.7%",
+              "29.4%"
+            ],
+            "first": "主胜",
+            "choices": [
+              "3",
+              "1",
+              "0"
+            ]
+          },
+          {
+            "number": 11,
+            "league": "英冠",
+            "home": "沃特福德",
+            "away": "伍尔弗汉普顿",
+            "day": "2026-12-30",
+            "sid": 3008435,
+            "kickoff": "2026-12-30 03:45",
+            "forecast_at": "2026-12-29 15:49:46",
+            "probabilities": [
+              "14.4%",
+              "20.0%",
+              "65.6%"
+            ],
+            "first": "客胜",
+            "choices": [
+              "0"
+            ]
+          },
+          {
+            "number": 12,
+            "league": "英冠",
+            "home": "米德尔斯堡",
+            "away": "博尔顿",
+            "day": "2026-12-30",
+            "sid": 3008431,
+            "kickoff": "2026-12-30 03:45",
+            "forecast_at": "2026-12-29 15:49:46",
+            "probabilities": [
+              "72.0%",
+              "16.2%",
+              "11.8%"
+            ],
+            "first": "主胜",
+            "choices": [
+              "3"
+            ]
+          },
+          {
+            "number": 13,
+            "league": "英冠",
+            "home": "伯明翰",
+            "away": "加的夫城",
+            "day": "2026-12-30",
+            "sid": 3008437,
+            "kickoff": "2026-12-30 04:00",
+            "forecast_at": "2026-12-29 15:49:46",
+            "probabilities": [
+              "53.3%",
+              "23.1%",
+              "23.6%"
+            ],
+            "first": "主胜",
+            "choices": [
+              "3"
+            ]
+          },
+          {
+            "number": 14,
+            "league": "英冠",
+            "home": "南安普敦",
+            "away": "西汉姆联",
+            "day": "2026-12-30",
+            "sid": 3008434,
+            "kickoff": "2026-12-30 04:15",
+            "forecast_at": "2026-12-29 15:49:46",
+            "probabilities": [
+              "36.1%",
+              "25.1%",
+              "38.8%"
+            ],
+            "first": "主胜",
+            "choices": [
+              "3",
+              "0"
+            ]
+          }
+        ],
+        "notes": [
+          "www.sporttery.cn：Server error '567 Unknown Status' for url 'https://www.sporttery.cn/ctzc/zcgg/'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/567"
+        ],
+        "lines": 72,
+        "cost": 144
+      }
+    ],
+    "notes": [
+      "www.sporttery.cn：Server error '567 Unknown Status' for url 'https://www.sporttery.cn/ctzc/zcgg/'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/567"
+    ]
+  }
+}
