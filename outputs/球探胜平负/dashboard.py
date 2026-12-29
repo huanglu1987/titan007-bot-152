@@ -27,6 +27,14 @@ overflow-wrap:anywhere}.notice{background:#fff8e8;border-left:3px solid #b97d22;
 @media(max-width:650px){.tier-nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.tier-button{display:flex;flex-direction:column;align-items:flex-start;padding:8px 6px;gap:3px}.tier-button .label{font-size:12px;white-space:nowrap}.tier-button .metric{font-size:24px;line-height:1.16}.tier-button .breakdown{font-size:10px;line-height:1.35;margin-top:0}.metric-part{display:block;white-space:nowrap}.metric-part+.metric-part::before{content:none}.tier-button[data-tier=""] .breakdown{display:none}.masthead{padding:15px 0 18px}.brand{margin-bottom:6px}}
 .back-filters{position:fixed;z-index:2;right:max(16px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));border:1px solid #0a6556;color:white;background:#0a6556;padding:10px 14px;border-radius:7px;font-size:13px;box-shadow:0 2px 10px #27413938}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+.slip{background:white;border:1px solid var(--line);padding:9px;border-radius:8px;margin:9px 0;display:block;cursor:pointer}
+.slip input{vertical-align:middle;accent-color:var(--green);width:17px;height:17px;margin:0 7px 0 0}
+.slip:has(:checked){background:#e3f5ec;border-color:var(--green)}
+.slip-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:6px;text-align:center;font-variant-numeric:tabular-nums}
+.slip-grid b{background:#f3f5f6;border-radius:4px;font-size:14px;padding:3px 0}
+.slip-grid small{font-size:11px;display:block;font-weight:400;color:#546570}
+.slip-grid .multi{background:#ffedcb;color:#7b3705}
+.slip-grid .blank{color:#879398;background:transparent}
 .lottery-plan{background:#f5f8f6;padding:12px;margin:12px 0;border-radius:8px}.lottery-plan summary{cursor:pointer;font-weight:650;padding:8px 0}.lottery-plan pre{font:14px/1.65 ui-monospace,monospace;overflow:auto;max-height:360px;letter-spacing:.06em}.lottery-plan button{padding:6px 10px;color:var(--green);border:1px solid var(--line);background:white;border-radius:6px;cursor:pointer}.lottery-plan .slots{font-variant-numeric:tabular-nums;white-space:normal}
 .lottery-section{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}.lottery-section h2{margin-bottom:10px;color:var(--green)}.lottery-issue+ .lottery-issue{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}.lottery-issue h3{font-size:16px;margin-bottom:6px}.lottery-issue p{margin:5px 0;overflow-wrap:anywhere;font-size:13px}.lottery-budget{font-weight:750;color:var(--green)}.lottery-section .table-scroll{overflow-x:auto;margin:8px 0}.lottery-section table{border-collapse:collapse;width:100%;font-size:13px}.lottery-section th,.lottery-section td{white-space:nowrap;padding:7px 6px;border-bottom:1px solid var(--line);text-align:right}.lottery-section th{background:#f1f6f3;color:var(--muted)}.lottery-section th:nth-child(2),.lottery-section td:nth-child(2){text-align:left}.lottery-section td:nth-child(3){font-weight:750;color:var(--green)}
 """
@@ -244,6 +252,37 @@ function loadRecords(records,raw,filename){
 function optionalPanel(button,body){const open=button.getAttribute('aria-expanded')!=='true';button.setAttribute('aria-expanded',String(open));body.hidden=!open;return open;}
 function previousLines(lines){const p=$('previous'),body=$('previous-data');body.replaceChildren();p.hidden=!lines.length;if(!lines.length)return;for(const line of lines)put(body,'p','',line);const key=lines.find(l=>l.includes('均衡版 正式首选'))||lines[0];$('previous-short').dataset.label=key;$('previous-short').textContent=key+'　＋';$('previous-toggle').setAttribute('aria-expanded','false');body.hidden=true;}
 function notices(lines){const e=$('notices');e.replaceChildren();for(const line of lines.filter(Boolean))put(e,'p','',line);e.hidden=!e.childElementCount;}
+function showMerged(card,issue,game,label){
+ const rows=issue.merged?.[game];
+ if(!rows?.length)return;
+ const slots=issue.plans[game].numbers;
+ const numbers=Array.from({length:14},(_,i)=>i+1);
+ const padded=n=>String(n).padStart(2,'0');
+ const single=rows.filter(r=>r.count===1).length;
+ const detail=put(card,'details');
+ put(detail,'summary','','最少 '+rows.length+' 行 · 复式 '+(rows.length-single)+' 行＋单式 '+single+' 行');
+ put(detail,'p','muted','每行独立，1倍。橙色格内数字全选，原75注无需再填。');
+ if(game==='nine')put(detail,'p','muted','留空场号 '+numbers.filter(n=>!slots.includes(n)).map(padded).join(' '));
+ const progress=put(detail,'p','lottery-budget');
+ const csv=[['行号',...numbers.map(n=>'第'+padded(n)+'场'),'注数','金额（元）']];
+ const button=put(detail,'button','','导出合并表 CSV');
+ button.type='button';
+ button.onclick=()=>download(csv.map(row=>row.map(csvCell).join(',')).join('\r\n'),issue.number+'-'+label+'-合并表.csv');
+ const update=()=>{progress.textContent='本页已核对 '+detail.querySelectorAll('input:checked').length+' / '+rows.length+' 行';};
+ rows.forEach(({row,count},i)=>{
+  const cells=numbers.map(n=>row[slots.indexOf(n)]??'');
+  csv.push([i+1,...cells,count,2*count]);
+  const slip=put(detail,'label','slip');
+  const check=put(slip,'input');check.type='checkbox';check.onchange=update;
+  put(slip,'strong','','第'+padded(i+1)+'行 · '+count+'注 · '+2*count+'元');
+  const grid=put(slip,'span','slip-grid');
+  cells.forEach((cell,j)=>{
+   const b=put(grid,'b',!cell?'blank':cell.length>1?'multi':'');
+   put(b,'small','',padded(j+1));put(b,'span','',cell||'—');
+  });
+ });
+ update();
+}
 function showPlan(block,issue,game,label){
  const plan=issue.plans[game];
  if(!plan){put(block,'p','muted',label+' · 有效场次不足');return;}
@@ -251,6 +290,7 @@ function showPlan(block,issue,game,label){
  put(card,'p','lottery-budget',label+' · '+plan.lines+'注 · ¥'+plan.cost);
  const slots=plan.numbers.map(n=>String(n).padStart(2,'0'));
  put(card,'p','slots','场号 '+slots.join(' '));
+ showMerged(card,issue,game,label);
  const detail=put(card,'details');
  put(detail,'summary','','查看全部75注');
  put(detail,'p','muted','每行一注，按上方场号顺序从左到右读取');

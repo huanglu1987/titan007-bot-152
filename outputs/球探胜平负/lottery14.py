@@ -312,7 +312,7 @@ def build(issue,reference):
 def render(output):
     issue=output['issue'];lines=[f'## 传统足彩14场胜负彩 第{issue["number"]}期',f'停售（北京）：{issue["closing"]}；开奖：{issue["drawing"]}',f'来源：{issue["source"]}']
     if output['status']=='已停售':return '\n'.join(lines+['已停售，不再生成推荐。'])
-    lines.extend(plans.describe(output['plans'],full=True))
+    lines.extend(plans.describe(output['plans'],full=True,merged=output['merged']))
     lines.extend(['','| 场次 | 对阵 | 北京开球 | 主胜 | 平局 | 客胜 | 均衡版首选 |','|---|---|---|---:|---:|---:|---|'])
     for entry in output['matches']:
         m,r=entry['fixture'],entry['model']
@@ -337,6 +337,7 @@ def public_issue(output):
     result={k:issue[k] for k in ('number','opening','closing','drawing','source')}
     result.update(state={'完整':'complete','不完整':'incomplete','已停售':'closed'}[output['status']],matches=matches,notes=output['notes'])
     result['plans']=output['plans']
+    result['merged']=output['merged']
     return result
 
 
@@ -381,6 +382,7 @@ def run(day=None,prepare=False):
             output={'issue':issue_record(issue),'status':'不完整','matches':[],
                     'notes':[f'赛前模型数据核验未完成（{type(error).__name__}）']}
         output['plans']=plans.make_plans(output['matches'])
+        output['merged']={game:plans.merge_tickets(plan) for game,plan in output['plans'].items()}
         output['notes'].extend(source_notes)
         archived.append(public_issue(output))
         if prepare:

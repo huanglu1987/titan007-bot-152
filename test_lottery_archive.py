@@ -111,6 +111,35 @@ class DualPlans(unittest.TestCase):
             data['issues'][0]['plans']['nine'].update(update)
             with self.assertRaises(ValueError):archive.validate_lottery(DAY,data)
 
+    def test_minimum_and_lossless_merge(self):
+        from itertools import product
+        # Four variable fields allow at most 54 entries in a proper box.
+        # No two such box sizes sum to 75. A 54+18+3 partition exists.
+        plan=dict(numbers=list(range(1,10)),lines=75,cost=150,
+                  tickets=[''.join(x)+'33333' for x in product('310','310','310','310')][:75])
+        rows=archive.plans.merge_tickets(plan)
+        self.assertEqual(len(rows),3)
+        self.assertCountEqual([''.join(x) for item in rows for x in product(*item['row'])],plan['tickets'])
+
+    def test_merged_archive_and_reject_mismatch(self):
+        for valid in (9,14):
+            data=self.build(valid)
+            issue=data['issues'][0]
+            issue['merged']={k:archive.plans.merge_tickets(v) for k,v in issue['plans'].items()}
+            text=archive.lottery_section(archive.validate_lottery(DAY,data))
+            self.assertEqual(text.count('最少'),len(issue['plans']))
+            self.assertIn('留空场号',text)
+            self.assertEqual(sum('注 ' in line and line.endswith('元') for line in text.splitlines()),
+                             sum(map(len,issue['merged'].values())))
+            bad=deepcopy(data)
+            rows=bad['issues'][0]['merged']['nine']
+            rows[0]['count']+=1
+            with self.assertRaises(ValueError):archive.validate_lottery(DAY,bad)
+            rows[0]['count']-=1
+            cells=rows[0]['row']
+            cells[:]=[c.translate(str.maketrans('310','103')) if len(c)==1 else c for c in cells]
+            with self.assertRaises(ValueError):archive.validate_lottery(DAY,bad)
+
     def test_scoring_uses_draw_order_and_counts_all_awards(self):
         from settle_lottery import score
         plan={'numbers':list(range(1,15)), 'tickets':['3'*14,'3'*13+'1','0'+'3'*13,'1'*14]}

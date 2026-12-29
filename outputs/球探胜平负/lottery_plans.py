@@ -1,5 +1,7 @@
 """Shared contracts for the two alternative 75-line plans and their public results."""
+from collections import Counter, defaultdict
 from datetime import datetime
+from itertools import combinations, product
 import json
 import math
 import re
@@ -81,8 +83,67 @@ def validate_plans(issue, generated):
                 or len(set(tickets)) != LINES or any(not re.fullmatch('[310]{%d}' % n, line) for line in tickets)):
             raise ValueError('足彩场号、金额或75注组合异常')
 
+    if 'merged' in issue:
+        if set(issue['merged']) != set(plans):
+            raise ValueError('合并表与玩法不符')
+        for game, plan in plans.items():
+            verify_merged(plan, issue['merged'][game])
 
-def describe(plans, full=False):
+
+def verify_merged(plan, rows):
+    expanded = Counter()
+    for item in rows:
+        cells = item['row']
+        if len(cells) != len(plan['numbers']) or any(c not in ('3','1','0','31','30','10','310') for c in cells):
+            raise ValueError('复式选项或场号数量异常')
+        count = math.prod(map(len, cells))
+        if type(item['count']) is not int or count != item['count'] or expanded.total() + count > LINES:
+            raise ValueError('复式注数错误')
+        expanded.update(map(''.join, product(*cells)))
+    if (expanded != Counter(plan['tickets']) or len(expanded) != LINES
+            or expanded.total() != plan['lines'] or 2 * expanded.total() != plan['cost']):
+        raise ValueError('合并后有漏注、重注、额外组合或金额变化')
+
+
+def merge_tickets(plan):
+    import numpy as np
+    from scipy.optimize import Bounds, LinearConstraint, milp
+    from scipy.sparse import csc_matrix
+
+    # Enumerate every Cartesian product wholly contained in the original set.
+    boxes = {tuple(line): [i] for i, line in enumerate(plan['tickets'])}
+    for j in range(len(plan['numbers'])):
+        buckets = defaultdict(dict)
+        for row, ids in boxes.items():
+            buckets[row[:j]+row[j+1:]][row[j]] = ids
+        for rest, values in buckets.items():
+            for size in (2, 3):
+                for subset in combinations([c for c in CODES if c in values], size):
+                    row = rest[:j] + (''.join(subset),) + rest[j:]
+                    boxes[row] = [i for c in subset for i in values[c]]
+
+    keys = list(boxes)
+    matrix = np.zeros((LINES, len(keys)))
+    for j, row in enumerate(keys):
+        matrix[boxes[row], j] = 1
+    constraints = [LinearConstraint(csc_matrix(matrix), 1, 1)]
+    # Minimize rows first, then singletons, then additional marks within rows.
+    singles = (matrix.sum(0) == 1).astype(float)
+    marks = np.array([sum(len(cell)-1 for cell in row) for row in keys])
+    for objective in (np.ones(len(keys)), singles, marks):
+        solution = milp(objective, integrality=1, bounds=Bounds(0, 1), constraints=constraints,
+                        options={'mip_rel_gap': 0.0})
+        if not solution.success or solution.mip_gap != 0:
+            raise RuntimeError('未能确认最少行数，停止输出合并表')
+        optimum = round(solution.fun)
+        constraints.append(LinearConstraint(objective, optimum, optimum))
+    rows = [dict(row=list(keys[j]), count=len(boxes[keys[j]])) for j in np.flatnonzero(solution.x > .5)]
+    rows.sort(key=lambda item: (-item['count'], item['row']))
+    verify_merged(plan, rows)
+    return rows
+
+
+def describe(plans, full=False, merged=None):
     lines = ['两种方案任选其一，每注2元。3 主胜，1 平局，0 客胜。']
     for game, (label, _) in GAMES.items():
         plan = plans.get(game)
@@ -91,6 +152,16 @@ def describe(plans, full=False):
             continue
         slots = ' '.join(f'{i:02d}' for i in plan['numbers'])
         lines.append(f"**{label} · 75注 · ¥150**　场号 {slots}")
+        if merged and game in merged:
+            items = merged[game]
+            single = sum(r['count'] == 1 for r in items)
+            lines.append(f"最少{len(items)}行 · {len(items)-single}行复式＋{single}行单式。每行独立，连写数字全勾，1倍。")
+            if game == 'nine':
+                blanks = ' '.join(f'{n:02d}' for n in range(1, 15) if n not in plan['numbers'])
+                lines.append(f"留空场号 {blanks}")
+            table = [f"{i:02d}  {' '.join(r['row'])}  {r['count']}注 {2*r['count']}元"
+                     for i, r in enumerate(items, 1)]
+            lines.append('```text\n' + '\n'.join(table) + '\n```')
         if full:
             rows = [f'{j:02d}   {s}' for j, s in enumerate(plan['tickets'], 1)]
             lines.extend(['<details><summary>展开' + label + '全部75注，按上方场号从左到右读取</summary>',

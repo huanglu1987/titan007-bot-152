@@ -149,7 +149,7 @@ def lottery_section(data,full=False):
     for issue in data['issues']:
         lines.extend([f'### 第{issue["number"]}期 · 北京时间 {issue["closing"]} 停售',f'[官方期次公告]({issue["source"]})'])
         if issue.get('plans'):
-            lines.extend(plans.describe(issue['plans'],full))
+            lines.extend(plans.describe(issue['plans'],full,issue.get('merged')))
             if not full:lines.append(f"[打开两种方案的逐注明细]({VIEW}?day={data['date']}#lottery14)")
         elif issue['state']=='complete':
             lines.append(f'**均衡版 · {issue["lines"]}注 · 合计¥{issue["cost"]}**（3=主胜，1=平局，0=客胜；每期预算不超过150元）')
@@ -531,6 +531,9 @@ def publish(day, files, trial=False, *, upgrade=False):
                             updated.update(frozen)
                         else:
                             updated['plans'].update(frozen['plans'])
+                            if 'merged' in updated:
+                                for game, plan in frozen['plans'].items():
+                                    updated['merged'][game]=frozen.get('merged',{}).get(game) or plans.merge_tickets(plan)
                             updated['notes'].append('任选9沿用首次发布的场号及75注，14场由后续补齐的概率生成。')
                     files['lottery14.json']=json.dumps(new_lottery,ensure_ascii=False,indent=2)+'\n'
                 if prior_lottery=='incomplete' and new_lottery['state']=='unavailable':
