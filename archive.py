@@ -15,6 +15,9 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "outputs/球探胜平负"))
+import lottery_plans as plans
+
 REPO = "huanglu1987/titan007-bot-152"
 REPO_ID = 1497829434
 ZONE = ZoneInfo("Asia/Shanghai")
@@ -79,9 +82,11 @@ LOTTERY_START=date(2026,12,29)
 
 
 def validate_lottery(day,data):
-    if (data.get('schema')!=1 or data.get('date')!=str(day) or data.get('model')!='均衡版' or data.get('budget')!=150
+    if (data.get('schema') not in (1,2) or data.get('date')!=str(day) or data.get('model')!='均衡版' or data.get('budget')!=150
             or data.get('state') not in LOTTERY_FINAL|{'incomplete','unavailable'} or not isinstance(data.get('issues'),list)):
         raise ValueError('足彩日期、版本或预算异常')
+    if not isinstance(data.get('tracking',[]),list) or not all(isinstance(x,str) for x in data.get('tracking',[])):
+        raise ValueError('开奖汇总格式异常')
     if data.get('source') not in ('https://www.sporttery.cn/ctzc/zcgg/','https://www.wztc.cn/zczq/'):
         raise ValueError('足彩期次来源异常')
     generated=datetime.fromisoformat(data['generated'])
@@ -103,21 +108,28 @@ def validate_lottery(day,data):
             raise ValueError('足彩必须按官方顺序保留14场')
         if len({(m['league'],m['home'],m['away'],m['day']) for m in matches})!=14:
             raise ValueError('足彩赛事身份重复')
-        if state=='complete':
+        if data['schema']==2:
+            plans.validate_plans(issue,generated)
+        if state=='complete' or (data['schema']==2 and issue['plans']):
             if generated>=closing:raise ValueError('足彩方案生成晚于停售')
             count=1;ids=[]
             for match in matches:
+                if state!='complete' and 'sid' not in match:continue
                 ids.append(match['sid']);kick=datetime.fromisoformat(match['kickoff']);forecast=datetime.fromisoformat(match['forecast_at'])
                 if kick.date().isoformat()!=match['day'] or not forecast<=generated or not forecast<min(kick,closing) or kick<=generated:
                     raise ValueError('足彩赛前预测时点异常')
-                probabilities=match['probabilities'];choices=match['choices']
+                probabilities=match['probabilities'];choices=match.get('choices',[])
                 if len(probabilities)!=3 or not all(re.fullmatch(r'\d+(?:\.\d+)?%',x) for x in probabilities):raise ValueError('足彩概率格式异常')
                 probs=[float(x[:-1]) for x in probabilities]
                 if any(not math.isfinite(x) or not 0<=x<=100 for x in probs) or abs(sum(probs)-100)>.11:raise ValueError('足彩胜平负概率不符')
                 code={'主胜':'3','平局':'1','客胜':'0'}.get(match['first'])
+                if data['schema']==2:
+                    if not code:raise ValueError('足彩首选无效')
+                    continue
                 if not 1<=len(choices)<=3 or len(set(choices))!=len(choices) or not set(choices)<={'3','1','0'} or code not in choices:
                     raise ValueError('足彩复式选择不包含正式首选')
                 count*=len(choices)
+            if data['schema']==2:continue
             if len(set(ids))!=14 or count!=issue['lines'] or count*2!=issue['cost'] or issue['cost']>150:
                 raise ValueError('足彩复式注数、金额或比赛编号异常')
         elif any(m.get('choices') for m in matches) or 'cost' in issue or 'lines' in issue:
@@ -128,13 +140,18 @@ def validate_lottery(day,data):
     return data
 
 
-def lottery_section(data):
-    if data['state']=='no_issue':return ''
-    lines=['## 传统足彩14场胜负彩']
+def lottery_section(data,full=False):
+    tracking=data.get('tracking',[])
+    lines=['## 足彩开奖跟踪',*(safe(line) for line in tracking)] if tracking else []
+    if data['state']=='no_issue':return '\n\n'.join(lines)
+    lines.append('## 传统足彩14场胜负彩与任选9')
     if data['state']=='unavailable':lines.append('官方期次或赛前数据尚未核实。')
     for issue in data['issues']:
         lines.extend([f'### 第{issue["number"]}期 · 北京时间 {issue["closing"]} 停售',f'[官方期次公告]({issue["source"]})'])
-        if issue['state']=='complete':
+        if issue.get('plans'):
+            lines.extend(plans.describe(issue['plans'],full))
+            if not full:lines.append(f"[打开两种方案的逐注明细]({VIEW}?day={data['date']}#lottery14)")
+        elif issue['state']=='complete':
             lines.append(f'**均衡版 · {issue["lines"]}注 · 合计¥{issue["cost"]}**（3=主胜，1=平局，0=客胜；每期预算不超过150元）')
         elif issue['state']=='closed':lines.append('已停售，未生成新方案。')
         else:lines.append('赛前模型数据不完整，未生成整期复式方案。')
@@ -163,7 +180,7 @@ def append_lottery(day,files,source):
     readme=files['README.md']
     if LOTTERY_BEGIN in readme:
         readme=readme.split(LOTTERY_BEGIN,1)[0].rstrip()+'\n'
-    section=lottery_section(manifest)
+    section=lottery_section(manifest,full=True)
     if section:readme+=f'\n{LOTTERY_BEGIN}\n{section}\n{LOTTERY_END}\n'
     return {**files,'status.json':json.dumps(meta,ensure_ascii=False,indent=2)+'\n','README.md':readme,'lottery14.json':source}
 
@@ -450,36 +467,94 @@ def read_blob(sha):
 
 def lottery_state(day,files):
     if 'lottery14.json' not in files:return None
-    return validate_lottery(day,json.loads(read_blob(files['lottery14.json'])))['state']
+    data=validate_lottery(day,json.loads(read_blob(files['lottery14.json'])))
+    return data['state']
 
 
-def publish(day, files, trial=False):
+def register_plans(base, payload, day, source):
+    data=validate_lottery(day,json.loads(source))
+    if not any(issue.get('plans') for issue in data['issues']):return
+    previous=tree(base).get(plans.LEDGER)
+    ledger=json.loads(read_blob(previous)) if previous else {}
+    for issue in data['issues']:
+        games=issue.get('plans',{})
+        if not games:continue
+        number=issue['number']
+        if number in ledger:
+            old=ledger[number]
+            frozen=json.loads(read_blob(old['snapshot']))
+            prior=next(i for i in frozen['issues'] if i['number']==number)
+            if any(games.get(k)!=v for k,v in prior['plans'].items()):
+                raise ValueError('已封存方案不可替换')
+            if set(games)==set(old['games']):continue
+        if datetime.now(ZONE).replace(tzinfo=None)>=datetime.fromisoformat(issue['closing']):
+            raise ValueError('已停售，跳过新增方案')
+        ledger[number]=dict(number=number,day=str(day),drawing=issue['drawing'],games=list(games),
+                            snapshot=blob_id(source),generated=data['generated'])
+    payload[plans.LEDGER]=json.dumps(ledger,ensure_ascii=False,indent=2)+'\n'
+
+
+def publish(day, files, trial=False, *, upgrade=False):
     key = ("trial-" if trial else "") + str(day)
     for attempt in range(3):
         try:
             head, base, existing = state(key)
             if present(existing):
                 prior_lottery=lottery_state(day,existing) if 'lottery14.json' in files else None
-                if 'lottery14.json' not in files or prior_lottery in LOTTERY_FINAL:
+                if upgrade:
+                    prior=json.loads(read_blob(existing['lottery14.json']))
+                    revised=json.loads(files['lottery14.json'])
+                    if prior['schema']!=1 or revised['schema']!=2 or prior['state']!='complete':
+                        raise ValueError('仅允许停售前从旧版升级一次')
+                    def identities(data):
+                        return [(x['number'],x['closing'],[{k:v for k,v in m.items() if k!='choices'} for m in x['matches']]) for x in data['issues']]
+                    if identities(prior)!=identities(revised):raise ValueError('原始预测不一致')
+                elif 'lottery14.json' not in files or prior_lottery in LOTTERY_FINAL:
                     print("已归档，保留首次成功结果", key)
                     return
                 new_lottery=validate_lottery(day,json.loads(files['lottery14.json']))
+                if prior_lottery=='incomplete':
+                    previous=json.loads(read_blob(existing['lottery14.json']))
+                    current={item['number']:item for item in new_lottery['issues']}
+                    for frozen in previous['issues']:
+                        if not frozen.get('plans'):continue
+                        updated=current.get(frozen['number'])
+                        if not updated or updated['closing']!=frozen['closing']:
+                            print('保留已归档有效方案',key)
+                            return
+                        identity=lambda item:[(m['day'],m['home'],m['away']) for m in item['matches']]
+                        if identity(updated)!=identity(frozen):
+                            print('原期次对阵有变，保留封存记录待核',key)
+                            return
+                        if updated['state']!='complete' or frozen['state']=='complete':
+                            updated.clear()
+                            updated.update(frozen)
+                        else:
+                            updated['plans'].update(frozen['plans'])
+                            updated['notes'].append('任选9沿用首次发布的场号及75注，14场由后续补齐的概率生成。')
+                    files['lottery14.json']=json.dumps(new_lottery,ensure_ascii=False,indent=2)+'\n'
                 if prior_lottery=='incomplete' and new_lottery['state']=='unavailable':
                     print('保留已有足彩缺项结果',key);return
                 # Supplement only the official report's metadata and summary. The
                 # original normal match CSV/HTML and their content hashes stay intact.
                 original={name:read_blob(existing[name]) for name in ('status.json','README.md')}
                 files=append_lottery(day,original,files['lottery14.json'])
+                if upgrade:files['lottery14-v1.json']=read_blob(existing['lottery14.json'])
             elif not present(files):
                 raise RuntimeError('常规午报尚未归档，不能单独附加足彩结果')
             if day != today():
                 raise RuntimeError("已跨日，拒绝写入过期午报")
             payload = {key + "/" + k: v for k, v in files.items()}
+            if not trial and 'lottery14.json' in files:
+                register_plans(base,payload,day,files['lottery14.json'])
             if not trial or "README.md" not in tree(base):
                 payload["README.md"] = f"[打开 {key} 报告目录]({LINK}/{key})\n\n" + files["README.md"]
             entries = [dict(path=k, mode="100644", type="blob", content=v) for k,v in payload.items()]
             new = api("/git/trees", "POST", {"base_tree": base, "tree": entries})["sha"]
-            saved = tree(tree(new)[key])
+            root = tree(new)
+            if plans.LEDGER in payload and root.get(plans.LEDGER)!=blob_id(payload[plans.LEDGER]):
+                raise RuntimeError('开奖登记与待归档文件不符')
+            saved = tree(root[key])
             if any(saved.get(k) != blob_id(v) for k,v in files.items()):
                 raise RuntimeError("远端内容与待归档文件不符")
             c = api("/git/commits", "POST", {"message": "球探 " + VERSION + " " + key, "parents":[head], "tree":new})

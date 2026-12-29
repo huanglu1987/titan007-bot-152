@@ -14,6 +14,7 @@ import unicodedata
 import httpx
 from lxml import html
 
+import lottery_plans as plans
 import bot293
 import predict as p
 import predict152 as official
@@ -174,14 +175,43 @@ ALIASES={
 }
 
 
+LEAGUE_NAMES = {'巴甲': '巴西甲', '意大利杯': '意杯', '欧冠': '欧冠杯', '欧罗巴': '欧罗巴杯', '瑞超': '瑞典超', '英联赛杯': '英联杯', '西国王杯': '西杯'}
+# Sources use different transliterations within the same competition.
+TEAM_NAMES = {
+    '世界杯': {'刚果民主共和国': '刚果(金)'},
+    '亚冠精英': {'武里南联': '布里兰', '拉查布里府': '叻武里'},
+    '巴甲': {'瑞模贝雷': '里莫', '米拉索': '米拉索尔'},
+    '巴西杯': {'米拉索': '米拉索尔'},
+    '德乙': {'奥斯纳布鲁克': '奥斯纳布吕克', '布伦瑞克': '不伦瑞克', '比勒菲尔德': '比勒费尔德', '荷尔斯泰因': '基尔'},
+    '德国杯': {'云达不莱梅': '云达不来梅', '埃尔沃斯贝格': '埃尔沃斯堡', 'RB莱比锡': '莱比锡红牛'},
+    '德甲': {'荷尔斯泰因': '基尔', '云达不莱梅': '云达不来梅', 'RB莱比锡': '莱比锡红牛', '埃尔沃斯贝格': '埃尔沃斯堡', '埃弗斯堡': '埃尔沃斯堡'},
+    '意大利杯': {'弗洛西诺尼': '弗洛西诺内'},
+    '意甲': {'弗洛西诺尼': '弗洛西诺内'},
+    '挪超': {'萨普斯堡': '萨尔普斯堡', '桑德菲杰': '桑纳菲尤尔'},
+    '欧冠': {'巴黎圣日耳曼': '巴黎圣日尔曼', '古比斯': '库奥皮奥', '索非亚列夫斯基': '索菲亚列夫斯基', '圣吉罗斯': '圣吉尔联合', 'AEK雅典': '雅典AEK', '葡萄牙体育': '里斯本竞技', 'RB莱比锡': '莱比锡红牛', '埃因霍温': 'PSV埃因霍温'},
+    '欧协联': {'赫塔菲': '赫塔费', '林肯红魔': '林肯红色小鬼', '古比斯': '库奥皮奥'},
+    '欧罗巴': {'古比斯': '库奥皮奥', '比亚韦斯托克雅盖隆': '比亚韦斯托克', '比尔森胜利': '比尔森', '索非亚列夫斯基': '索菲亚列夫斯基', '圣吉罗斯': '圣吉尔联合', '塞尔塔': '维戈塞尔塔', '萨尔茨堡红牛': '萨尔茨堡'},
+    '法乙': {'红星': '圣旺红星', 'USL敦刻尔克': '敦刻尔克', '波城': '波城FC'},
+    '法国杯': {'红星': '圣旺红星'},
+    '法甲': {'巴黎圣日耳曼': '巴黎圣日尔曼'},
+    '瑞超': {'索尔纳': 'AIK索尔纳', '奥尔格里特': '厄尔格里特', '布洛马波卡纳': '布鲁马波卡纳', '瓦斯特拉斯': '韦斯特罗斯'},
+    '英冠': {'莱斯特城': '莱切斯特城', '牛津联队': '牛津联', '朴茨茅斯': '朴次茅斯', '布里斯托城': '布里斯托尔城', '雷克瑟姆': '雷克斯汉姆', '谢菲尔德联队': '谢菲尔德联', '狼队': '伍尔弗汉普顿', '卡迪夫城': '加的夫城'},
+    '英联赛杯': {'朴茨茅斯': '朴次茅斯'},
+    '英超': {'莱斯特城': '莱切斯特城'},
+    '荷乙': {'邓伯什': '登博思'},
+    '荷甲': {'埃因霍温': 'PSV埃因霍温'},
+    '葡超': {'卡萨比亚': '卡萨皮亚', '葡萄牙体育': '里斯本竞技', '摩里伦斯': '摩雷伦斯'},
+    '西甲': {'塞尔塔': '维戈塞尔塔', '赫塔菲': '赫塔费'},
+}
+
 def team_name(league,name):
-    name=norm(name)
+    name=TEAM_NAMES.get(league,{}).get(norm(name),norm(name))
     return next((norm(group[0]) for group in ALIASES.get(league,()) if name in map(norm,group)),name)
 
 
 def same_match(match,row):
     league=norm(match.league)
-    return (norm(row['league'])==league and row['at'][:10]==match.day and
+    return (norm(row['league']) in (league,LEAGUE_NAMES.get(league)) and row['at'][:10]==match.day and
             team_name(league,row['home'])==team_name(league,match.home) and
             team_name(league,row['away'])==team_name(league,match.away))
 
@@ -275,10 +305,6 @@ def build(issue,reference):
         if not r or not model_row_valid(r,reference):missing.append(f'{match.number:02d} {match.home} vs {match.away}：固定五家初赔或均衡版赛前结果不足')
         else:complete.append({'fixture':asdict(match),'model':r})
     output={'issue':issue_record(issue),'status':'完整' if not missing else '不完整','matches':complete,'notes':list(dict.fromkeys(notes+missing))}
-    if not missing:
-        choices,count,cost=coupon([x['model']['tierInput'][1:] for x in complete],[x['model']['balanced'] for x in complete])
-        output.update(lines=count,cost=cost)
-        for item,choice in zip(complete,choices,strict=True):item['choices']=[CODES[i] for i in choice]
     p.cache_put(path,output)
     return output
 
@@ -286,12 +312,12 @@ def build(issue,reference):
 def render(output):
     issue=output['issue'];lines=[f'## 传统足彩14场胜负彩 第{issue["number"]}期',f'停售（北京）：{issue["closing"]}；开奖：{issue["drawing"]}',f'来源：{issue["source"]}']
     if output['status']=='已停售':return '\n'.join(lines+['已停售，不再生成推荐。'])
-    if output['status']=='完整':lines.extend([f'正式均衡版；复式预算上限¥{BUDGET}，{output["lines"]}注，合计¥{output["cost"]}。3=主胜，1=平，0=客胜。','保留每场模型首选，按14场覆盖概率积选取额外结果；独立近似仅用于组合分配。'])
-    else:lines.append('赛前有效模型结果不完整，未生成整期复式方案。')
-    lines.extend(['','| 场次 | 对阵 | 北京开球 | 主胜 | 平局 | 客胜 | 均衡版首选 | 复式选择 |','|---|---|---|---:|---:|---:|---|---|'])
+    lines.extend(plans.describe(output['plans'],full=True))
+    lines.extend(['','| 场次 | 对阵 | 北京开球 | 主胜 | 平局 | 客胜 | 均衡版首选 |','|---|---|---|---:|---:|---:|---|'])
     for entry in output['matches']:
-        m,r=entry['fixture'],entry['model'];probs=r['fusionBal'];choices='/'.join(entry.get('choices',[])) or '—'
-        lines.append(f'| {m["number"]:02d} | {m["home"]} vs {m["away"]} | {r["at"]} | {probs[0]} | {probs[1]} | {probs[2]} | {r["balanced"]} | {choices} |')
+        m,r=entry['fixture'],entry['model']
+        probs=r['fusionBal']
+        lines.append(f'| {m["number"]:02d} | {m["home"]} vs {m["away"]} | {r["at"]} | {probs[0]} | {probs[1]} | {probs[2]} | {r["balanced"]} |')
     if output['matches']:lines.append('赛前预测时间：'+'；'.join(sorted({r['model']['forecast_at'] for r in output['matches']})))
     lines.extend('- 数据提示：'+x for x in output['notes'])
     return '\n'.join(lines)
@@ -306,11 +332,11 @@ def public_issue(output):
         if entry:
             model=entry['model']
             item.update(sid=model['sid'],kickoff=model['at'],forecast_at=model['forecast_at'],
-                        probabilities=model['fusionBal'],first=model['balanced'],choices=entry.get('choices',[]))
+                        probabilities=model['fusionBal'],first=model['balanced'])
         matches.append(item)
     result={k:issue[k] for k in ('number','opening','closing','drawing','source')}
     result.update(state={'完整':'complete','不完整':'incomplete','已停售':'closed'}[output['status']],matches=matches,notes=output['notes'])
-    if output['status']=='完整':result.update(lines=output['lines'],cost=output['cost'])
+    result['plans']=output['plans']
     return result
 
 
@@ -322,19 +348,31 @@ def save_manifest(day,issues,notes=(),state=None,source=OFFICIAL_INDEX):
     if state is None:
         state=('no_issue' if not issues else 'complete' if all(x['state']=='complete' for x in issues)
                else 'closed' if all(x['state']=='closed' for x in issues) else 'incomplete')
-    manifest={'schema':1,'date':str(day),'state':state,'source':source,'model':'均衡版','budget':BUDGET,
+    manifest={'schema':2,'date':str(day),'state':state,'source':source,'model':'均衡版','budget':BUDGET,
               'generated':p.now().isoformat(timespec='seconds'),'issues':issues,'notes':list(notes)}
+    manifest['published']=True
+    manifest['tracking']=plans.latest_tracking()
     p.cache_put(manifest_path(day),manifest)
+    for line in manifest['tracking']:print('足彩开奖跟踪 · '+line)
     return manifest
 
 
 def run(day=None,prepare=False):
     reference=p.now();day=day or reference.date()
     if day!=reference.date():raise ValueError('只为当前北京日期生成足彩推荐')
+    # A repeat invocation must use the original published predictions even after closing.
+    previous=p.cache_get(manifest_path(day),86400) or {}
+    if not prepare and previous.get('schema')==2 and any(i.get('plans') for i in previous.get('issues',[])) and previous.get('published'):
+        for item in previous['issues']:
+            saved=p.RESULTS/'14场胜负彩'/f'第{item["number"]}期-{day:%Y%m%d}.md'
+            print('\n'.join(line for line in saved.read_text().splitlines() if not re.fullmatch(r'\d{2}   [310]{9,14}',line)))
+            print(f'14场胜负彩推荐文件：{saved}')
+        for line in previous['tracking']:print('足彩开奖跟踪 · '+line)
+        return previous['issues']
     try:issues,source_notes=load_issues(day)
     except (RuntimeError,ValueError,OSError) as error:
         notes=[f'当天官方期次尚未确认（{type(error).__name__}：{error}）']
-        save_manifest(day,[],notes,state='unavailable')
+        if not prepare:save_manifest(day,[],notes,state='unavailable')
         print('足彩14场：'+notes[0]);return []
     archived=[]
     for issue in issues:
@@ -342,6 +380,7 @@ def run(day=None,prepare=False):
         except Exception as error:
             output={'issue':issue_record(issue),'status':'不完整','matches':[],
                     'notes':[f'赛前模型数据核验未完成（{type(error).__name__}）']}
+        output['plans']=plans.make_plans(output['matches'])
         output['notes'].extend(source_notes)
         archived.append(public_issue(output))
         if prepare:
@@ -350,7 +389,8 @@ def run(day=None,prepare=False):
         text=render(output)
         dest=p.RESULTS/'14场胜负彩'/f'第{issue.number}期-{day:%Y%m%d}.md'
         dest.parent.mkdir(parents=True,exist_ok=True);temp=dest.with_suffix('.tmp');temp.write_text(text+'\n',encoding='utf-8');temp.replace(dest)
-        print(text);print(f'14场胜负彩推荐文件：{dest}')
+        print('\n'.join(line for line in text.splitlines() if not re.fullmatch(r'\d{2}   [310]{9,14}',line)));print(f'14场胜负彩推荐文件：{dest}')
+    if prepare:return issues
     save_manifest(day,archived,source_notes,source=PROVINCIAL_INDEX if source_notes else OFFICIAL_INDEX)
     return issues
 

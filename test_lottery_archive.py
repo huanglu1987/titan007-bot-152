@@ -77,4 +77,55 @@ class LotteryArchive(unittest.TestCase):
             self.assertEqual(output.read_text(),f'run=false\nday={DAY}\nlottery_only=false\n')
 
 
+
+
+class DualPlans(unittest.TestCase):
+    def build(self, valid=14):
+        from lottery_plans import make_plans
+        data=manifest()
+        data.update(schema=2)
+        issue=data['issues'][0]
+        del issue['cost'],issue['lines']
+        entries=[]
+        for m in issue['matches']:
+            del m['choices']
+            if m['number']<=valid:
+                entries.append(dict(fixture=m,model={'tierInput':[0,.5,.25,.25]}))
+            else:
+                for k in ('sid','kickoff','forecast_at','probabilities','first'):del m[k]
+        if valid<14:issue['state']=data['state']='incomplete'
+        issue['plans']=make_plans(entries)
+        return archive.validate_lottery(DAY,data)
+
+    def test_dual_and_partial(self):
+        for n,expected in [(8,set()),(9,{'nine'}),(13,{'nine'}),(14,{'nine','sfc'})]:
+            data=self.build(n)
+            plans=data['issues'][0]['plans']
+            self.assertEqual(set(plans),expected)
+            for k,v in plans.items():
+                self.assertEqual(v['cost'],150)
+                self.assertEqual(len(set(v['tickets'])),75)
+                self.assertEqual(v['tickets'][0],'3'*len(v['numbers']))
+        for update in (dict(cost=152),dict(numbers=[1]*9),dict(tickets=['3'*9]*75)):
+            data=self.build()
+            data['issues'][0]['plans']['nine'].update(update)
+            with self.assertRaises(ValueError):archive.validate_lottery(DAY,data)
+
+    def test_scoring_uses_draw_order_and_counts_all_awards(self):
+        from settle_lottery import score
+        plan={'numbers':list(range(1,15)), 'tickets':['3'*14,'3'*13+'1','0'+'3'*13,'1'*14]}
+        self.assertEqual(score(plan,'3'*14),dict(best=14,first=1,second=2))
+        self.assertEqual(score({'numbers':[1,2,3,4,5,6,7,8,14],'tickets':['3'*8+'0']},'3'*13+'0')['first'],1)
+
+    def test_conflicting_draw_stays_pending(self):
+        import settle_lottery as tracker
+        with patch.object(tracker,'detail',return_value='0'*14):
+            with self.assertRaises(ValueError):
+                tracker.settle({'number':'26190'},{'26190':'3'*14})
+
+    def test_pending_is_not_a_miss(self):
+        from lottery_plans import tracking_summary
+        msg=tracking_summary({'26190':dict(games=['sfc','nine'])})
+        self.assertTrue(all('已核 0 期，待核 1 期' in line for line in msg))
+
 if __name__=='__main__':unittest.main()
