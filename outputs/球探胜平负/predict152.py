@@ -88,7 +88,7 @@ def forecast(rows, reference=None, refresh=False, *, noon=False, backend=bot152)
     return [], issues, p.now()
 
 
-def export_csv(path, rows, generated, *, backend=bot152):
+def export_csv(path, rows, generated, *, backend=bot152, official_day=None):
     if any(r["model_version"] != backend.VERSION for r in rows):
         raise ValueError("不能合并不同版本的结果")
     with TemporaryDirectory() as tmp:
@@ -104,6 +104,12 @@ def export_csv(path, rows, generated, *, backend=bot152):
                 import tiers
                 tiers.assign(rows)
                 prefix += tiers.COLUMNS
+            new_rule = False
+            if active and hasattr(backend, "FIXED_BOOKS"):
+                import divergence45
+                new_rule = divergence45.apply(rows, generated, official_day=official_day,
+                                             folder=p.RESULTS/"每日午报", cache=p.CACHE)
+                if new_rule:prefix += divergence45.COLUMNS
             writer.writerow(prefix + header + backend.COLUMNS + ["赛事编号"])
             for values, row in zip(reader, rows, strict=True):
                 if int(values[header.index("比赛ID")]) != row["sid"]:
@@ -111,7 +117,7 @@ def export_csv(path, rows, generated, *, backend=bot152):
                 ext = backend.columns(row)
                 if len(ext) != len(backend.COLUMNS):
                     raise ValueError("模型导出字段不一致")
-                writer.writerow(([row["balanced"],*row["fusionBal"],row["peakBal"],*row["tier"]] if active else []) + values + [p.csv_safe(v) for v in ext] + [str(row["lg"])])
+                writer.writerow(([row["balanced"],*row["fusionBal"],row["peakBal"],*row["tier"]] if active else []) + (divergence45.columns(row) if new_rule else []) + values + [p.csv_safe(v) for v in ext] + [str(row["lg"])])
 
 
 def draw_summary(rows, *, backend=bot152):

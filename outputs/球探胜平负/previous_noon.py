@@ -67,8 +67,8 @@ def cached_finals(day, cache):
     return finals
 
 
-def history_finals(day):
-    """Cloud fallback from the shared, already settled official-match ledger."""
+def history_database():
+    """Read the existing public, already settled official-match ledger."""
     # The raw CDN can still serve the prior version after the ledger was updated.
     url = "https://api.github.com/repos/huanglu1987/titan007-bot-152/contents/clean5-history.json.gz?ref=reports"
     try:
@@ -78,7 +78,11 @@ def history_finals(day):
         raw = base64.b64decode(obj["content"])
     except (OSError, ValueError, KeyError, TypeError, httpx.HTTPError):
         raw = httpx.get(f"{BASE}/clean5-history.json.gz", timeout=8).raise_for_status().content
-    db = json.loads(gzip.decompress(raw))
+    return json.loads(gzip.decompress(raw))
+
+
+def history_finals(day):
+    db=history_database()
     finals = []
     for g in db["games"].values():
         if g.get("day") != str(day) or "score" not in g:
@@ -151,7 +155,7 @@ def grade(day, rows, finals):
                              f"单双混合命中 {metric(sum(mixed_hit(r,t) for r,t in done),len(done))}，"
                              f"双选 {d} 场，覆盖命中 {metric(sum(mixed_hit(r,t) for r,t in pairs),len(pairs))}。")
             for label,belongs in (
-                ("合并单选",lambda r:r["推荐等级"] in ("重点推荐","普通推荐") and not double(r)),
+                ("合并单选",lambda r:(r["推荐等级"] in ("重点推荐","普通推荐") or r.get("分歧45状态")=="已应用") and not double(r)),
                 ("双选覆盖",double),
                 ("暂不推荐组原首选",lambda r:r["分级建议"]=="暂不推荐"),
             ):
@@ -161,6 +165,16 @@ def grade(day, rows, finals):
         if any(r.get("57L首选") not in PICKS for r in rows):
             raise ValueError("57L 预测记录不完整")
         lines.append("57L 正式首选 "+metric(sum(r["57L首选"]==t for r,t in settled),len(settled))+"。")
+    if any(r.get("分歧45版本") for r in rows):
+        import divergence45 as d
+        applied=[r for r in rows if d.metadata(r)]
+        done=[(r,t) for r,t in settled if d.metadata(r)]
+        direct=[(r,t) for r,t in done if d.metadata(r)['reverse']]
+        lines.append(f"分级45 完全分歧实际推荐 {len(applied)} 场，双选 {sum('＋' in r['分级建议'] for r in applied)} 场，"
+                     f"已结算 {len(done)} 场，混合命中 {metric(sum(t in r['分级建议'].split('＋') for r,t in done),len(done))}，"
+                     f"同场原建议 {metric(sum(t in r['分歧45原建议'].split('＋') for r,t in done),len(done))}，"
+                     f"Top30反向命中 {metric(sum(t in r['分级建议'].split('＋') for r,t in direct),len(direct))}，"
+                     f"错误排除原方向 {sum(t==r['均衡版首选'] for r,t in direct)} 场。")
     for model,first,second in MODELS:
         if first not in rows[0]:
             lines.append(f"{model} 当日未发布。")
@@ -183,6 +197,50 @@ def grade(day, rows, finals):
     else:
         lines.insert(2,"三模型当日未全部发布，不补算一致率。")
     return lines
+
+
+def divergence_cumulative(day,rows,finals):
+    import divergence45 as d
+    if day<d.START:return []
+    try:
+        db=history_database()
+    except (OSError,ValueError,RuntimeError,KeyError,TypeError,httpx.HTTPError):
+        return ["分级45 累计共享赛果库暂待核，昨日独立统计仍有效。"]
+    ledger={}
+    for key0,g in db.get('divergence45',{}).items():
+        if not str(d.START)<=g.get('day','')<=str(day):continue
+        spec=g.get('divergence45',{})
+        if spec.get('version')!=d.VERSION:continue
+        result=None
+        try:
+            h,a=g['score'];checked=datetime.fromisoformat(g['checked'])
+            at=datetime.fromisoformat(g['at']).replace(tzinfo=titan.ZONE)
+            if type(h) is int and type(a) is int and min(h,a)>=0 and checked.tzinfo and checked>at:
+                value=PICKS[0 if h>a else 2 if h<a else 1]
+                if value==g.get('result'):result=value
+        except (KeyError,TypeError,ValueError):pass
+        ledger[key0]=(spec,result)
+    # Yesterday's exact identity check can be newer than the shared ledger.
+    scores={}
+    for g in finals:scores.setdefault(final_key(g),set()).add((g['hg'],g['ag']))
+    for r in rows:
+        spec=d.metadata(r)
+        if not spec:continue
+        k=str(day)+'/'+r['比赛ID']
+        possible=scores.get(key(r),set())
+        result=None
+        if len(possible)==1:
+            h,a=next(iter(possible));result=PICKS[0 if h>a else 2 if h<a else 1]
+        previous=ledger.get(k)
+        if result is None and previous and previous[0]==spec:result=previous[1]
+        ledger[k]=(spec,result)
+    known=[(m,v) for m,v in ledger.values() if v is not None]
+    direct=[(m,v) for m,v in known if m['reverse']]
+    return [f"分级45 累计已登记 {len(ledger)} 场，双选 {sum('＋' in m['action'] for m,_ in ledger.values())} 场，"
+            f"已结算 {len(known)} 场，混合命中 {metric(sum(v in m['action'].split('＋') for m,v in known),len(known))}，"
+            f"同场原建议 {metric(sum(v in m['old'].split('＋') for m,v in known),len(known))}，"
+            f"反向覆盖 {metric(sum(v in m['action'].split('＋') for m,v in direct),len(direct))}，"
+            f"错误排除原方向 {sum(v==m['first'] for m,v in direct)} 场。"]
 
 
 def summary(today,folder,cache):
@@ -222,7 +280,7 @@ def summary(today,folder,cache):
         with ThreadPoolExecutor(2) as pool:
             sources = list(pool.map(fetch, sorted(dates)))
         finals = [r for group, _ in sources for r in group]
-        return grade(day, rows, finals) + [note for _, note in sources if note]
+        return grade(day, rows, finals) + divergence_cumulative(day,rows,finals) + [note for _, note in sources if note]
     except Exception as exc:
         print("昨日统计待核",type(exc).__name__,file=sys.stderr)
         return [f"昨日正式午报 · {day} 预测或赛果暂无法核实，准确率待核。"]

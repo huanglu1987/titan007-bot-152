@@ -216,10 +216,13 @@ BALANCED_PROBS = ("均衡版主胜概率","均衡版平局概率","均衡版客�
 
 def validate(day, table, page, expected):
     from outputs.球探胜平负 import tiers
+    import divergence45
     from t15_scope import LEAGUES
     records = list(csv.DictReader(io.StringIO(table.lstrip("\ufeff"))))
     if not records or len(records) != expected or len(records) != page.count("<details "):
         raise ValueError("HTML、CSV 与记录场次不一致")
+    if day>=divergence45.START and not all(k in records[0] for k in divergence45.COLUMNS):
+        raise ValueError("分歧45正式记录缺失")
     if len({int(r["比赛ID"]) for r in records}) != expected:
         raise ValueError("重复比赛")
     start = datetime.combine(day, datetime.min.time()).replace(hour=12)
@@ -238,6 +241,18 @@ def validate(day, table, page, expected):
                 raise ValueError("均衡版融合概率或最高项异常")
         if day >= date(2026,12,22) or "推荐等级" in r:
             level,action,reason = (r.get(k) for k in tiers.COLUMNS)
+            if r.get("分歧45版本"):
+                if (r["分歧45版本"]!=divergence45.VERSION or not divergence45.target_csv(r)
+                        or r.get("分歧45状态") not in (divergence45.ACTIVE,"暂不推荐","配额待核")):
+                    raise ValueError("分歧45适用范围异常")
+                if r["分歧45状态"]==divergence45.ACTIVE:
+                    if not divergence45.verify_action(r):
+                        raise ValueError("分歧45推荐方向或证据异常")
+                    action,reason=r["分歧45原建议"],r["分歧45原说明"]
+                elif action!=r.get("分歧45原建议") or reason!=r.get("分歧45原说明"):
+                    raise ValueError("未启用分歧45的建议被更改")
+            elif divergence45.target_csv(r) and r.get("分歧45期后配额"):
+                raise ValueError("分歧45目标未记录状态")
             if level in tiers.LEVELS[:2]:
                 ok = ((action == r.get("均衡版首选") and reason in ("顺向单选","反向单选"))
                       or tiers.valid_display_pair(level, action, reason, r.get("均衡版首选"),
@@ -303,6 +318,7 @@ def validate(day, table, page, expected):
         chances = [float(r[k].removesuffix("%")) for k in ("主胜", "平局", "客胜")]
         if not all(0 <= x <= 100 for x in chances) or abs(sum(chances) - 100) > .01:
             raise ValueError("概率总和异常")
+    divergence45.validate_batch(records)
     return records
 
 
@@ -344,6 +360,12 @@ def prepare(day, folder, total, source, notes=(), *, previous=()):
             k:sum(r["推荐等级"]==k and "＋" in r["分级建议"] for r in rows) for k in tiers.LEVELS}
         lines += ["**"+tiers.summary([[r[k] for k in tiers.COLUMNS] for r in rows])+"**",
                   "双选单独统计命中，不计入首选命中，暂不推荐场次保留原首选供复盘。", ""]
+    if rows:
+        import divergence45
+        special=divergence45.report_stats(rows)
+        if special:
+            status['divergence45']=special
+            lines += [divergence45.report_line(special),"专项双选与均衡版正式首选分别统计。",""]
     if source in ("本机 ORCA", "云端补跑"):
         lines += [f"[打开交互推荐看板]({VIEW}?day={day})", ""]
     report_notes = list(notes)

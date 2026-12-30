@@ -241,7 +241,7 @@ def publish(rows, start, end, issues, exclude, missed, *, previous=()):
         )
     # 每场记录真实生成时间，避免把正午的汇总时间当成开赛前的预测时间。
     temp = base.with_suffix(".partial.csv")
-    official.export_csv(temp, rows, time, backend=backend)
+    official.export_csv(temp, rows, time, backend=backend, official_day=start.date())
     with temp.open(encoding="utf-8-sig", newline="") as file:
         content = list(csv.DictReader(file))
     if len(content) != len(rows):

@@ -76,6 +76,10 @@ def schedule(day, *, include_pattern=False):
         if len(opening) >= 5:
             rows[sid] = dict(sid=int(sid), at=at, lg=lg, league=r['赛事'], home=r['主队'], away=r['客队'],
                              pick=r['首选'], opening=opening, report=obj['sha'], day=day)
+            if include_pattern and r.get('分歧45状态')=='已应用':
+                import divergence45
+                special=divergence45.metadata(r)
+                if special:rows[sid]['divergence45']=special
             if include_pattern and r.get('六项差值模式'):
                 value = r['六项差值模式']
                 if not re.fullmatch(r"\d{1,3}-\d{1,3}(/\d{1,3}-\d{1,3}){5}",value):

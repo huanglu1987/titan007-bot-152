@@ -269,7 +269,10 @@ def summary(tiers):
     sections = [f'{key} {c[key]} 场（单选 {c[key]-d[key]} 场、双选 {d[key]} 场）'
                 for key in LEVELS[:2]]
     risk = LEVELS[2]
-    sections.append(f'{risk} {c[risk]} 场（双选 {d[risk]} 场、暂不推荐 {c[risk]-d[risk]} 场）')
+    hold = sum(t[0]==risk and t[1]=='暂不推荐' for t in items)
+    single = c[risk]-d[risk]-hold
+    risk_single = f'单选 {single} 场、' if single else ''
+    sections.append(f'{risk} {c[risk]} 场（{risk_single}双选 {d[risk]} 场、暂不推荐 {hold} 场）')
     return '，'.join(sections)+'。'
 
 def advice(tier):

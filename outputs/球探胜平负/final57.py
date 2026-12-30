@@ -343,6 +343,10 @@ def display(rows):
     if "tier" in rows[0]:
         import tiers
         print(tiers.summary(r['tier'] for r in rows))
+        if 'divergence45' in rows[0]:
+            import divergence45 as d
+            special=d.report_stats([dict(r['divergence45'],分级建议=r['tier'][1],筛选说明=r['tier'][2]) for r in rows])
+            if special:print(d.report_line(special))
         for r in tiers.ordered(rows):
             print(r['at'],r['league'],r['home'],'vs',r['away'],'｜',labeled_probs(r),'→',tiers.advice(r['tier']),'｜首选',r['balanced'],'◆' if r['peakBal']!=r['balanced'] else '')
         print("以下为旧三模型对照，统计与分级无关。")
