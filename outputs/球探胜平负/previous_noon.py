@@ -155,7 +155,7 @@ def grade(day, rows, finals):
                              f"单双混合命中 {metric(sum(mixed_hit(r,t) for r,t in done),len(done))}，"
                              f"双选 {d} 场，覆盖命中 {metric(sum(mixed_hit(r,t) for r,t in pairs),len(pairs))}。")
             for label,belongs in (
-                ("合并单选",lambda r:(r["推荐等级"] in ("重点推荐","普通推荐") or r.get("分歧45状态")=="已应用") and not double(r)),
+                ("合并单选",lambda r:(r["推荐等级"] in ("重点推荐","普通推荐") or r.get("分歧45状态")=="已应用" or r.get("调换45状态")=="已调换") and not double(r)),
                 ("双选覆盖",double),
                 ("暂不推荐组原首选",lambda r:r["分级建议"]=="暂不推荐"),
             ):
@@ -175,6 +175,13 @@ def grade(day, rows, finals):
                      f"同场原建议 {metric(sum(t in r['分歧45原建议'].split('＋') for r,t in done),len(done))}，"
                      f"Top30反向命中 {metric(sum(t in r['分级建议'].split('＋') for r,t in direct),len(direct))}，"
                      f"错误排除原方向 {sum(t==r['均衡版首选'] for r,t in direct)} 场。")
+    if '调换45版本' in rows[0]:
+        import swap45 as sw
+        stats=sw.report_stats(rows)
+        lines.append(sw.report_line(stats))
+        entries=[(sw.metadata(r),t) for r,t in settled if sw.metadata(r)]
+        changed=[sw.metadata(r) for r in rows if sw.metadata(r)]
+        lines.append(swap_hits('昨日调换45',len(changed),entries))
     for model,first,second in MODELS:
         if first not in rows[0]:
             lines.append(f"{model} 当日未发布。")
@@ -199,18 +206,22 @@ def grade(day, rows, finals):
     return lines
 
 
-def divergence_cumulative(day,rows,finals):
-    import divergence45 as d
-    if day<d.START:return []
-    try:
-        db=history_database()
-    except (OSError,ValueError,RuntimeError,KeyError,TypeError,httpx.HTTPError):
-        return ["分级45 累计共享赛果库暂待核，昨日独立统计仍有效。"]
+def swap_hits(label,total,known):
+    old=sum(v in m['old'].split('＋') for m,v in known)
+    new=sum(v in m['action'].split('＋') for m,v in known)
+    up=sum(v in m['action'].split('＋') and v not in m['old'].split('＋') for m,v in known)
+    down=sum(v not in m['action'].split('＋') and v in m['old'].split('＋') for m,v in known)
+    return (f"{label} 实际调换 {total} 场，已结算 {len(known)} 场，"
+            f"同场原建议 {metric(old,len(known))}，调换后 {metric(new,len(known))}，"
+            f"升双选新增命中 {up} 场、降单选损失 {down} 场、净增 {new-old:+d} 场。")
+
+
+def special_ledger(day,rows,finals,db,module,name):
     ledger={}
-    for key0,g in db.get('divergence45',{}).items():
-        if not str(d.START)<=g.get('day','')<=str(day):continue
-        spec=g.get('divergence45',{})
-        if spec.get('version')!=d.VERSION:continue
+    for key0,g in db.get(name,{}).items():
+        if not str(module.START)<=g.get('day','')<=str(day):continue
+        spec=g.get(name,{})
+        if spec.get('version')!=module.VERSION:continue
         result=None
         try:
             h,a=g['score'];checked=datetime.fromisoformat(g['checked'])
@@ -220,11 +231,10 @@ def divergence_cumulative(day,rows,finals):
                 if value==g.get('result'):result=value
         except (KeyError,TypeError,ValueError):pass
         ledger[key0]=(spec,result)
-    # Yesterday's exact identity check can be newer than the shared ledger.
     scores={}
     for g in finals:scores.setdefault(final_key(g),set()).add((g['hg'],g['ag']))
     for r in rows:
-        spec=d.metadata(r)
+        spec=module.metadata(r)
         if not spec:continue
         k=str(day)+'/'+r['比赛ID']
         possible=scores.get(key(r),set())
@@ -234,13 +244,29 @@ def divergence_cumulative(day,rows,finals):
         previous=ledger.get(k)
         if result is None and previous and previous[0]==spec:result=previous[1]
         ledger[k]=(spec,result)
+    return ledger
+
+
+def divergence_cumulative(day,rows,finals):
+    import divergence45 as d
+    import swap45 as sw
+    if day<d.START:return []
+    try:
+        db=history_database()
+    except (OSError,ValueError,RuntimeError,KeyError,TypeError,httpx.HTTPError):
+        return ["分级45及调换45累计共享赛果库暂待核，昨日独立统计仍有效。"]
+    ledger=special_ledger(day,rows,finals,db,d,'divergence45')
     known=[(m,v) for m,v in ledger.values() if v is not None]
     direct=[(m,v) for m,v in known if m['reverse']]
-    return [f"分级45 累计已登记 {len(ledger)} 场，双选 {sum('＋' in m['action'] for m,_ in ledger.values())} 场，"
+    lines=[f"分级45 累计已登记 {len(ledger)} 场，双选 {sum('＋' in m['action'] for m,_ in ledger.values())} 场，"
             f"已结算 {len(known)} 场，混合命中 {metric(sum(v in m['action'].split('＋') for m,v in known),len(known))}，"
             f"同场原建议 {metric(sum(v in m['old'].split('＋') for m,v in known),len(known))}，"
             f"反向覆盖 {metric(sum(v in m['action'].split('＋') for m,v in direct),len(direct))}，"
             f"错误排除原方向 {sum(v==m['first'] for m,v in direct)} 场。"]
+    if rows and '调换45版本' in rows[0] or db.get('swap45'):
+        swaps=special_ledger(day,rows,finals,db,sw,'swap45')
+        lines.append(swap_hits('累计调换45',len(swaps),[(m,v) for m,v in swaps.values() if v is not None]))
+    return lines
 
 
 def summary(today,folder,cache):

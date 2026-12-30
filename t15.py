@@ -80,6 +80,10 @@ def schedule(day, *, include_pattern=False):
                 import divergence45
                 special=divergence45.metadata(r)
                 if special:rows[sid]['divergence45']=special
+            if include_pattern and r.get('调换45状态')=='已调换':
+                import swap45
+                special=swap45.metadata(r)
+                if special:rows[sid]['swap45']=special
             if include_pattern and r.get('六项差值模式'):
                 value = r['六项差值模式']
                 if not re.fullmatch(r"\d{1,3}-\d{1,3}(/\d{1,3}-\d{1,3}){5}",value):

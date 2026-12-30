@@ -65,7 +65,7 @@ overflow-wrap:anywhere}.notice{background:#fff8e8;border-left:3px solid #b97d22;
  <section id="list" class="list" aria-label="比赛推荐列表"></section>
  <div id="empty" class="empty" hidden></div>
  <noscript><p class="notice">浏览器未启用脚本，可查看本机报告的静态比赛列表。交互筛选需要 JavaScript。</p></noscript>
- <footer class="foot"><p>均衡版概率为赛前模型输出。◆ 表示正式首选与概率最高项不同。双选合计是相应模型的两项概率之和，分歧45另列专项概率。风险组的暂不推荐保留原首选供复盘。</p><p>三模型对照及专项风险可展开逐场查看。历史票数与得分按主胜、平局、客胜排列。时间均为北京时间，未开赛筛选按存档的计划开赛时间计算。</p></footer>
+ <footer class="foot"><p>均衡版概率为赛前模型输出。◆ 表示正式首选与概率最高项不同。双选合计是相应模型的两项概率之和，分歧45及调换45另列专项概率。风险组的暂不推荐保留原首选供复盘。</p><p>三模型对照及专项风险可展开逐场查看。历史票数与得分按主胜、平局、客胜排列。时间均为北京时间，未开赛筛选按存档的计划开赛时间计算。</p></footer>
 </main>
 <button id="back-filters" class="back-filters" type="button" hidden>返回筛选 ↑</button>
 <script id="dashboard-context" type="application/json">{"mode": "pages"}</script><script id="dashboard-csv" type="application/json">""</script><script>
@@ -131,17 +131,18 @@ function normalize(rows){
   const choices=action==='暂不推荐'?[]:action.split('＋');
   const invalidProbabilities=probs.some(v=>v<0||v>1000)||probs.reduce((a,b)=>a+b,0)!==1000;
   const special=val(row,'分歧45版本')==='分级额度保护45'&&val(row,'分歧45状态')==='已应用';
+  const swapped=val(row,'调换45版本')==='中等范围等额双选调换版'&&val(row,'调换45状态')==='已调换';
   const reverse=special&&val(row,f.reason).includes('Top30反向双选')&&val(row,'首选')===pick&&val(row,'纯初赔首选')===pick&&choices.length===2&&choices.includes(val(row,'双重匹配Top30首选'))&&choices.includes(val(row,'Top30次选'))&&!choices.includes(pick)&&parseFloat(val(row,'分歧45反向优势'))>=.0499999&&parseInt(val(row,'分歧45反向支持数'),10)>=2;
-  const specialist=special?outcomes.map(k=>Math.round(parseFloat(val(row,'分歧45'+k+'概率'))*1000)):null;
+  const specialist=(special||swapped)?outcomes.map(k=>Math.round(parseFloat(val(row,(swapped?'调换45':'分歧45')+k+'概率'))*1000)):null;
   const invalidChoices=choices.length>2||new Set(choices).size!==choices.length||choices.some(v=>!outcomes.includes(v))||
                        (choices.length&&!choices.includes(pick)&&!reverse)||(!choices.length&&tier!=='风险提示');
-  if(invalidProbabilities||invalidChoices||(special&&(!specialist.every(v=>Number.isFinite(v)&&v>=0&&v<=1000)||Math.abs(specialist.reduce((a,b)=>a+b,0)-1000)>1)))throw new Error('比赛 '+id+' 的建议或概率异常');
+  if(invalidProbabilities||invalidChoices||((special||swapped)&&(!specialist.every(v=>Number.isFinite(v)&&v>=0&&v<=1000)||Math.abs(specialist.reduce((a,b)=>a+b,0)-1000)>1)))throw new Error('比赛 '+id+' 的建议或概率异常');
   const at=val(row,f.at),stamp=Date.parse(at.replace(' ','T')+'+08:00');
   if(!Number.isFinite(stamp))throw new Error('比赛 '+id+' 的开赛时间无效');
   const fav=val(row,'最低平均初赔项'),relation=['主胜','客胜'].includes(fav)?(fav===pick?'same':'against'):'unknown';
   const mode=choices.length===2?'双选':choices.length===1?'单选':'暂不推荐';
   const cover=choices.length?choices.reduce((n,x)=>n+(specialist||probs)[outcomes.indexOf(x)],0):-1;
-  return {row,id,pick,tier,action,choices,mode,probs,texts,cover,at,stamp,special,specialist,reverse,
+  return {row,id,pick,tier,action,choices,mode,probs,texts,cover,at,stamp,special,swapped,specialist,reverse,
    league:val(row,f.league),home:val(row,f.home),away:val(row,f.away),reason:val(row,f.reason),fav,relation,index:i,
    firstProb:probs[outcomes.indexOf(pick)],draw:probs[1],mark:pick!==val(row,'均衡版概率最高项'),
    cold:val(row,'冷门风险')==='是',drawRisk:val(row,'平局风险')==='是',agreement:val(row,'三模型对照'),
@@ -155,9 +156,9 @@ function buildCard(r){
  const head=put(card,'summary');const kick=put(head,'div','kick');put(kick,'span','date',r.at.slice(5,10));put(kick,'div','clock',r.at.slice(11,16));
  const fixture=put(head,'div','fixture');put(fixture,'div','league',r.league+(val(r.row,'中立场')==='是'?' · 中立场':''));
  const teams=put(fixture,'div','teams');for(const [label,name] of [['主',r.home],['客',r.away]]){const line=put(teams,'div','team');put(line,'span','home-away',label);put(line,'span','',name);}
- const flags=put(fixture,'div','flags');if(r.relation==='against')badge(flags,'反向低赔','alt');if(r.cold)badge(flags,'冷门风险','warn');if(r.drawRisk)badge(flags,'平局风险','warn');if(r.special)badge(flags,r.reverse?'分歧45反向双选':'分歧45','alt');if(r.agreement==='三方一致')badge(flags,'对照三方一致','alt');if(!flags.childElementCount)flags.remove();
+ const flags=put(fixture,'div','flags');if(r.relation==='against')badge(flags,'反向低赔','alt');if(r.cold)badge(flags,'冷门风险','warn');if(r.drawRisk)badge(flags,'平局风险','warn');if(r.special)badge(flags,r.reverse?'分歧45反向双选':'分歧45','alt');if(r.swapped)badge(flags,'调换45 · '+val(r.row,'调换45调整'),'alt');if(r.agreement==='三方一致')badge(flags,'对照三方一致','alt');if(!flags.childElementCount)flags.remove();
  const bars=put(head,'div','probabilities');r.probs.forEach((p,i)=>{const part=put(bars,'div','prob '+['home','draw','away'][i]+(r.choices.includes(outcomes[i])?' chosen':''));const label=put(part,'div','prob-label',outcomes[i]);if(r.pick===outcomes[i])put(label,'span','formal-mark',r.mark?'◆':'首');const value=put(part,'b','prob-value',(p/10).toFixed(1));put(value,'span','','%');const track=put(part,'span','prob-track');const fill=put(track,'span','prob-fill');fill.style.width=(p/10)+'%';});
- const rec=put(head,'div','recommendation');const grade=put(rec,'div','grade-line');put(grade,'span','grade-name',r.tier);if(r.mode!=='暂不推荐')put(grade,'span','','· '+r.mode);put(rec,'div','selection'+(r.mode==='暂不推荐'?' abstain':''),r.action);put(rec,'div','first-line','首选 '+r.pick+(r.mark?' ◆':''));if(r.mode==='双选')put(rec,'div','coverage',(r.special?'专项合计 ':'合计 ')+pct(r.cover));put(rec,'div','reason',r.reason);put(head,'span','chev','›').setAttribute('aria-hidden','true');
+ const rec=put(head,'div','recommendation');const grade=put(rec,'div','grade-line');put(grade,'span','grade-name',r.tier);if(r.mode!=='暂不推荐')put(grade,'span','','· '+r.mode);put(rec,'div','selection'+(r.mode==='暂不推荐'?' abstain':''),r.action);put(rec,'div','first-line','首选 '+r.pick+(r.mark?' ◆':''));if(r.mode==='双选')put(rec,'div','coverage',((r.special||r.swapped)?'专项合计 ':'合计 ')+pct(r.cover));put(rec,'div','reason',r.reason);if(r.swapped)put(rec,'div','reason','原建议 '+val(r.row,'调换45原建议'));put(head,'span','chev','›').setAttribute('aria-hidden','true');
  const body=put(card,'div','match-body');card.addEventListener('toggle',()=>{if(card.open&&!body.childElementCount)buildDetails(body,r);});r.node=card;return card;
 }
 
@@ -175,7 +176,7 @@ function buildDetails(body,r){
  const c=panel(g,'三模型对照',true);
  table(c,['模型','首选','次选','主/平/客'],[['29.3',val(row,'首选'),val(row,'次选'),[row['主胜'],row['平局'],row['客胜']].join(' / ')],['双重匹配 Top30',val(row,'双重匹配Top30首选'),val(row,'Top30次选'),val(row,'Top30全部胜平负')],['纯初赔历史匹配',val(row,'纯初赔首选'),val(row,'纯初赔次选'),val(row,'纯初赔30胜平负')]]);
  detailText(c,'三方首选关系',r.agreement);detailText(c,'Top30 综合得分',val(row,'Top30综合得分'));detailText(c,'基础5场 / 强参考',val(row,'历史Top5胜平负')+' / '+val(row,'Top30强参考胜平负'));detailText(c,'Top30 与 29.3 关系',val(row,'Top30方向关系'));detailText(c,'纯初赔历史库',val(row,'纯初赔库场数')?val(row,'纯初赔库场数')+' 场 · '+val(row,'纯初赔库来源'):'');detailText(c,'Top30 匹配库',val(row,'匹配库场数')?val(row,'匹配库场数')+' 场 · '+val(row,'匹配库来源'):'');detailText(c,'纯初赔相似场次编号',val(row,'纯初赔30编号'));put(c,'p','subtle','29.3 概率和历史匹配票数、得分独立列示。');
- const d=panel(g,'概率与市场估计',true);const pairs=[['均衡版',...r.texts],...(r.special?[['分歧45专项',...r.specialist.map(pct)]]:[]),['29.3',row['主胜'],row['平局'],row['客胜']],['去水欧赔',...outcomes.map(k=>row['去水欧赔'+k])],['纯战绩',...outcomes.map(k=>row['纯战绩'+k])],['不用欧赔',...outcomes.map(k=>row['不用欧赔'+k])],['十一代对照',...outcomes.map(k=>row['十一代'+k])]];
+ const d=panel(g,'概率与市场估计',true);const pairs=[['均衡版',...r.texts],...((r.special||r.swapped)?[[r.swapped?'调换45专项':'分歧45专项',...r.specialist.map(pct)]]:[]),['29.3',row['主胜'],row['平局'],row['客胜']],['去水欧赔',...outcomes.map(k=>row['去水欧赔'+k])],['纯战绩',...outcomes.map(k=>row['纯战绩'+k])],['不用欧赔',...outcomes.map(k=>row['不用欧赔'+k])],['十一代对照',...outcomes.map(k=>row['十一代'+k])]];
  table(d,['来源',...outcomes],pairs.filter(p=>p.slice(1).some(Boolean)));detailText(d,'主/平/客平均初赔',outcomes.map(k=>val(row,k+'平均初赔')||'—').join(' / '));detailText(d,'29.3 低赔球队不胜/输球',val(row,'低赔球队不胜概率')?val(row,'低赔球队不胜概率')+' / '+val(row,'低赔球队输球概率'):'');
  const eu=panel(g,'胜平负初赔',true);const euro=quoteRows(row,['胜','平','负','最早明细时间']);table(eu,['公司','主胜','平局','客胜','最早时间'],euro);if(!euro.length)put(eu,'p','muted','无可展示初赔。');
  const ah=panel(g,'初始让球盘');const asian=quoteRows(row,['主水','让球(正主让)','客水']);table(ah,['公司','主水','让球（正为主让）','客水'],asian);if(!asian.length)put(ah,'p','muted','无有效亚盘数据。');

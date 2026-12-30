@@ -36,7 +36,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install --disable-pip-version-check -r requirements.txt
-      - run: python -B -m unittest test_combo test_clean5 test_final57 test_lottery_archive test_divergence45
+      - run: python -B -m unittest test_combo test_clean5 test_final57 test_lottery_archive test_divergence45 test_swap45
       - run: python -B -m unittest discover -s 'outputs/球探胜平负' -p test_lottery14.py
   report:
     if: inputs.verify_only != true && github.ref == 'refs/heads/main' && github.repository == 'huanglu1987/titan007-bot-152' && github.repository_id == '1497829434'

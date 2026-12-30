@@ -217,6 +217,7 @@ BALANCED_PROBS = ("均衡版主胜概率","均衡版平局概率","均衡版客�
 def validate(day, table, page, expected):
     from outputs.球探胜平负 import tiers
     import divergence45
+    import swap45
     from t15_scope import LEAGUES
     records = list(csv.DictReader(io.StringIO(table.lstrip("\ufeff"))))
     if not records or len(records) != expected or len(records) != page.count("<details "):
@@ -241,6 +242,9 @@ def validate(day, table, page, expected):
                 raise ValueError("均衡版融合概率或最高项异常")
         if day >= date(2026,12,22) or "推荐等级" in r:
             level,action,reason = (r.get(k) for k in tiers.COLUMNS)
+            if r.get("调换45版本"):
+                swap45.verify(r)
+                action,reason=r["调换45原建议"],r["调换45原说明"]
             if r.get("分歧45版本"):
                 if (r["分歧45版本"]!=divergence45.VERSION or not divergence45.target_csv(r)
                         or r.get("分歧45状态") not in (divergence45.ACTIVE,"暂不推荐","配额待核")):
@@ -319,6 +323,7 @@ def validate(day, table, page, expected):
         if not all(0 <= x <= 100 for x in chances) or abs(sum(chances) - 100) > .01:
             raise ValueError("概率总和异常")
     divergence45.validate_batch(records)
+    swap45.validate_batch(records)
     return records
 
 
@@ -366,6 +371,11 @@ def prepare(day, folder, total, source, notes=(), *, previous=()):
         if special:
             status['divergence45']=special
             lines += [divergence45.report_line(special),"专项双选与均衡版正式首选分别统计。",""]
+        import swap45
+        swap=swap45.report_stats(rows)
+        if swap:
+            status["swap45"]=swap
+            lines += [swap45.report_line(swap),""]
     if source in ("本机 ORCA", "云端补跑"):
         lines += [f"[打开交互推荐看板]({VIEW}?day={day})", ""]
     report_notes = list(notes)

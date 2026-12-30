@@ -347,6 +347,10 @@ def display(rows):
             import divergence45 as d
             special=d.report_stats([dict(r['divergence45'],分级建议=r['tier'][1],筛选说明=r['tier'][2]) for r in rows])
             if special:print(d.report_line(special))
+        if 'swap45' in rows[0]:
+            import swap45 as sw
+            stats=sw.report_stats([dict(zip(sw.COLUMNS,sw.columns(r)),分级建议=r['tier'][1]) for r in rows])
+            if stats:print(sw.report_line(stats))
         for r in tiers.ordered(rows):
             print(r['at'],r['league'],r['home'],'vs',r['away'],'｜',labeled_probs(r),'→',tiers.advice(r['tier']),'｜首选',r['balanced'],'◆' if r['peakBal']!=r['balanced'] else '')
         print("以下为旧三模型对照，统计与分级无关。")

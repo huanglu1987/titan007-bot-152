@@ -148,7 +148,8 @@ def predict_rows(rows):
                     pure=normalized(u['counts']),strong=normalized(np.ones(3) if empty else strong),
                     rec=LABELS.index(r['balanced']),fav=int(fav[0]),first29=LABELS.index(r['pick']),
                     topfirst=LABELS.index(t['pick']),purefirst=LABELS.index(u['pick']),
-                    second=LABELS.index(t['backup']),low=float(low[0]),target=True,eligible=True,
+                    second=LABELS.index(t['backup']) if t.get('backup') in LABELS else -1,
+                    low=float(low[0]),target=target(r),eligible=True,
                     strong_empty=empty,neutral=int(r['neutral']))
         for k in cols:cols[k].append(values[k])
     return predict_arrays(**{k:np.asarray(v) for k,v in cols.items()})

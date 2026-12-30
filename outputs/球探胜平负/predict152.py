@@ -109,7 +109,10 @@ def export_csv(path, rows, generated, *, backend=bot152, official_day=None):
                 import divergence45
                 new_rule = divergence45.apply(rows, generated, official_day=official_day,
                                              folder=p.RESULTS/"每日午报", cache=p.CACHE)
-                if new_rule:prefix += divergence45.COLUMNS
+                if new_rule:
+                    import swap45
+                    swap45.apply(rows)
+                    prefix += divergence45.COLUMNS + swap45.COLUMNS
             writer.writerow(prefix + header + backend.COLUMNS + ["赛事编号"])
             for values, row in zip(reader, rows, strict=True):
                 if int(values[header.index("比赛ID")]) != row["sid"]:
@@ -117,7 +120,7 @@ def export_csv(path, rows, generated, *, backend=bot152, official_day=None):
                 ext = backend.columns(row)
                 if len(ext) != len(backend.COLUMNS):
                     raise ValueError("模型导出字段不一致")
-                writer.writerow(([row["balanced"],*row["fusionBal"],row["peakBal"],*row["tier"]] if active else []) + (divergence45.columns(row) if new_rule else []) + values + [p.csv_safe(v) for v in ext] + [str(row["lg"])])
+                writer.writerow(([row["balanced"],*row["fusionBal"],row["peakBal"],*row["tier"]] if active else []) + (divergence45.columns(row) + swap45.columns(row) if new_rule else []) + values + [p.csv_safe(v) for v in ext] + [str(row["lg"])])
 
 
 def draw_summary(rows, *, backend=bot152):

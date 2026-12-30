@@ -39,18 +39,19 @@ def register(db, day, rows):
             g.update(pair=pred["pair"],gaps=pred["gaps"])
     add_vectors(db,{str(r["sid"]):r for r in fresh})
     for r in rows.values():
-        if 'divergence45' in r:
+        for ledger in ('divergence45','swap45'):
+            if ledger not in r:continue
             key=day+'/'+str(r['sid'])
-            item={k:r[k] for k in ('sid','day','at','lg','league','home','away','divergence45')}
-            old=db.setdefault('divergence45',{}).setdefault(key,item)
+            item={k:r[k] for k in ('sid','day','at','lg','league','home','away',ledger)}
+            old=db.setdefault(ledger,{}).setdefault(key,item)
             if any(old[k]!=v for k,v in item.items()):
-                raise ValueError('分歧45正式记录已变更')
+                raise ValueError(ledger+'正式记录已变更')
     db["days"][day] = len(rows)
 
 
 def settle(db, now, fetch):
     pending = {}
-    for g in list(db["games"].values())+list(db.get("divergence45",{}).values()):
+    for g in list(db["games"].values())+list(db.get("divergence45",{}).values())+list(db.get("swap45",{}).values()):
         at = t.bj(g["at"])
         if "result" in g or now < at+timedelta(hours=2):
             continue
@@ -105,11 +106,12 @@ def sync_cached_day(day, cache):
                 register(db, str(day), rows)
             selected = {sid: g for sid, g in db["games"].items() if g["day"] == str(day)}
             special={sid:g for sid,g in db.get("divergence45",{}).items() if g["day"]==str(day)}
-            all_selected=list(selected.values())+list(special.values())
+            swaps={sid:g for sid,g in db.get("swap45",{}).items() if g["day"]==str(day)}
+            all_selected=list(selected.values())+list(special.values())+list(swaps.values())
             matched = {final_key(g) for g in all_selected}
             relevant = [f for f in finals if final_key(f) in matched]
             before = sum("result" in g for g in all_selected)
-            settle({"games": selected,"divergence45":special}, now, lambda *_: relevant)
+            settle({"games": selected,"divergence45":special,"swap45":swaps}, now, lambda *_: relevant)
             count = sum("result" in g for g in all_selected) - before
             if not count:
                 return 0
