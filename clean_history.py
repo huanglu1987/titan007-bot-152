@@ -2,7 +2,7 @@
 import base64
 import gzip
 import json
-import sys, re
+import sys, re, time
 from datetime import timedelta
 import archive
 import t15 as t
@@ -66,6 +66,55 @@ def settle(db, now, fetch):
             g.update(result="主胜" if h>a else "客胜" if h<a else "平局",
                      score=[h,a],checked=now.isoformat())
     return failures
+
+
+def sync_cached_day(day, cache):
+    """Merge confirmed local final scores into the existing public history ledger."""
+    from previous_noon import cached_finals, final_key
+
+    finals = []
+    for page in (day, day + timedelta(days=1)):
+        finals.extend(cached_finals(page, cache))
+    if not finals:
+        return 0
+    now = t.now()
+    for attempt in range(3):
+        try:
+            _, base, report = archive.state(str(day))
+            if not archive.present(report):
+                return 0
+            old = archive.tree(base).get(FILE)
+            if not old:
+                return 0
+            def read(sha):
+                return base64.b64decode(archive.api("/git/blobs/" + sha)["content"])
+            raw = read(old)
+            db = json.loads(gzip.decompress(raw))
+            if str(day) not in db["days"]:
+                expected = json.loads(read(report["status.json"]))["matches"]
+                rows = t.schedule(str(day), include_pattern=True) if expected else {}
+                if len(rows) != expected:
+                    raise ValueError("午报有效场数不一致")
+                register(db, str(day), rows)
+            selected = {sid: g for sid, g in db["games"].items() if g["day"] == str(day)}
+            matched = {final_key(g) for g in selected.values()}
+            relevant = [f for f in finals if final_key(f) in matched]
+            before = sum("result" in g for g in selected.values())
+            settle({"games": selected}, now, lambda *_: relevant)
+            count = sum("result" in g for g in selected.values()) - before
+            if not count:
+                return 0
+            data = gzip.compress(json.dumps(db,ensure_ascii=False,separators=(',',':')).encode(),mtime=0)
+            payload = dict(branch="reports", message="同步本机已核实完场赛果",
+                           content=base64.b64encode(data).decode(), sha=old)
+            result = archive.api("/contents/" + FILE, "PUT", payload)
+            if read(result["content"]["sha"]) != data:
+                raise RuntimeError("回读不一致")
+            return count
+        except RuntimeError:
+            if attempt == 2:
+                raise
+            time.sleep(attempt + 1)
 
 
 def main():

@@ -1,5 +1,7 @@
 """Grade only the prior official noon CSV. Never call a prediction model."""
 import csv
+import base64
+import gzip
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from io import StringIO
@@ -42,6 +44,67 @@ def key(r):
     return (int(r["比赛ID"]),r["开赛时间(北京)"],r["赛事编号"],r["赛事"],r["主队"],r["客队"])
 
 
+def final_key(f):
+    return (int(f["sid"]), f["at"], str(f["lg"]), f["league"], f["home"], f["away"])
+
+
+def cached_finals(day, cache):
+    try:
+        rows = json.loads((cache / "finished" / f"{day}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(rows, list):
+        return []
+    finals = []
+    for f in rows:
+        try:
+            final_key(f)
+            if (f.get("page") == str(day) and type(f["hg"]) is int and type(f["ag"]) is int
+                    and min(f["hg"], f["ag"]) >= 0):
+                finals.append(f)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+    return finals
+
+
+def history_finals(day):
+    """Cloud fallback from the shared, already settled official-match ledger."""
+    # The raw CDN can still serve the prior version after the ledger was updated.
+    url = "https://api.github.com/repos/huanglu1987/titan007-bot-152/contents/clean5-history.json.gz?ref=reports"
+    try:
+        obj = httpx.get(url, timeout=8, headers={"Accept": "application/vnd.github+json"}).raise_for_status().json()
+        if obj.get("encoding") != "base64":
+            raise ValueError("历史库编码异常")
+        raw = base64.b64decode(obj["content"])
+    except (OSError, ValueError, KeyError, TypeError, httpx.HTTPError):
+        raw = httpx.get(f"{BASE}/clean5-history.json.gz", timeout=8).raise_for_status().content
+    db = json.loads(gzip.decompress(raw))
+    finals = []
+    for g in db["games"].values():
+        if g.get("day") != str(day) or "score" not in g:
+            continue
+        try:
+            h, a = g["score"]
+            checked = datetime.fromisoformat(g["checked"])
+            at = datetime.fromisoformat(g["at"]).replace(tzinfo=titan.ZONE)
+            if (type(h) is not int or type(a) is not int or min(h, a) < 0
+                    or checked.tzinfo is None or checked <= at
+                    or g["result"] != PICKS[0 if h > a else 2 if h < a else 1]):
+                continue
+            final_key(g)
+            finals.append(dict(g, hg=h, ag=a))
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+    return finals
+
+
+def covered_keys(finals):
+    scores = {}
+    for f in finals:
+        scores.setdefault(final_key(f), set()).add((f["hg"], f["ag"]))
+    return {k for k, pairs in scores.items() if len(pairs) == 1}
+
+
 def metric(hit,n):
     return f"{hit}/{n}（{hit/n:.2%}）" if n else "暂无可结算场次"
 
@@ -53,7 +116,7 @@ def grade(day, rows, finals):
     seen = set()
     results = {}
     for f in finals:
-        k = (int(f["sid"]), f["at"], str(f["lg"]), f["league"], f["home"], f["away"])
+        k = final_key(f)
         results.setdefault(k,set()).add((f["hg"],f["ag"]))
     settled = []
     for r in rows:
@@ -126,15 +189,40 @@ def summary(today,folder,cache):
     day=today-timedelta(days=1)
     try:
         rows=official(day,folder,cache)
-        dates={(datetime.fromisoformat(r["开赛时间(北京)"])-timedelta(hours=10)).date() for r in rows}
-        def fetch(d):
+        dates = {}
+        for r in rows:
+            d = (datetime.fromisoformat(r["开赛时间(北京)"]) - timedelta(hours=10)).date()
+            dates.setdefault(d, set()).add(key(r))
+
+        cached_by_day = {d: cached_finals(d, cache) for d in dates}
+        archived = []
+        if any(not keys <= covered_keys(cached_by_day[d]) for d, keys in dates.items()):
             try:
-                return titan.calendar(d,True,tries=2)
-            except (OSError,ValueError,RuntimeError,httpx.HTTPError):
-                return []
+                archived = history_finals(day)
+            except (OSError, ValueError, RuntimeError, KeyError, TypeError, httpx.HTTPError) as exc:
+                print(f"昨日共享历史赛果读取失败: {type(exc).__name__}", file=sys.stderr)
+
+        def fetch(d):
+            cached = cached_by_day[d]
+            if dates[d] <= covered_keys(cached):
+                return cached, f"{d} 完场赛果使用本机已缓存记录。"
+            shared = [f for f in archived if final_key(f) in dates[d]]
+            fallback = cached + shared
+            if dates[d] <= covered_keys(fallback):
+                return fallback, f"{d} 完场赛果已通过本机缓存及 GitHub 历史库核实。"
+            try:
+                fresh = titan.calendar(d, True, tries=2)
+                fresh_ids = {f["sid"] for f in fresh}
+                older = [f for f in fallback if f["sid"] not in fresh_ids]
+                return fresh + older, None
+            except (OSError, ValueError, RuntimeError, httpx.HTTPError) as exc:
+                print(f"昨日完场赛果请求失败 {d}: {exc}", file=sys.stderr)
+                note = "已使用可核实的历史记录，缺失场次待核。" if fallback else "当前无可用完场记录，相关场次待核。"
+                return fallback, f"{d} 完场赛果联网失败，{note}"
         with ThreadPoolExecutor(2) as pool:
-            finals=[r for group in pool.map(fetch,sorted(dates)) for r in group]
-        return grade(day,rows,finals)
+            sources = list(pool.map(fetch, sorted(dates)))
+        finals = [r for group, _ in sources for r in group]
+        return grade(day, rows, finals) + [note for _, note in sources if note]
     except Exception as exc:
         print("昨日统计待核",type(exc).__name__,file=sys.stderr)
         return [f"昨日正式午报 · {day} 预测或赛果暂无法核实，准确率待核。"]

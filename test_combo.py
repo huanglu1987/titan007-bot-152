@@ -1,13 +1,15 @@
 """Offline cutover contract. No network, credentials, report publication or bot messages."""
 from contextlib import redirect_stdout
 import csv
-from datetime import datetime
+from datetime import datetime, timedelta
 from io import StringIO
 import json
 from pathlib import Path
 import tempfile
 from unittest.mock import patch
 import unittest
+import gzip
+import base64
 import archive
 from cloud import noon,p,bot293
 import predict152
@@ -56,6 +58,38 @@ class Combo(unittest.TestCase):
         self.assertIn("待核 2 场"," ".join(grade(NOW.date(),rows,conflict)))
         with self.assertRaises(ValueError):
             grade(NOW.date(),rows+rows[:1],finals)
+
+    def test_previous_noon_cache_and_shared_history(self):
+        import previous_noon as prior
+        day = NOW.date()
+        today = day + timedelta(days=1)
+        row = {"比赛ID":"1","预测时间(北京)":"2026-12-17 11:50:00","模型版本":"29.3",
+               "开赛时间(北京)":"2026-12-17 21:00","赛事编号":"36","赛事":"模拟","欧赔家数":"5",
+               "主队":"甲","客队":"乙","首选":"主胜","次选":"平局"}
+        final = dict(sid=1,at=row["开赛时间(北京)"],lg="36",league="模拟",
+                     home="甲",away="乙",page=str(day),hg=2,ag=1)
+        stored = dict(final,day=str(day),score=[2,1],result="主胜",checked="2026-12-18T11:30:00+08:00")
+        with tempfile.TemporaryDirectory() as tmp, patch.object(prior,"official",return_value=[row]), \
+                patch.object(prior.titan,"calendar",side_effect=ValueError("RemoteProtocolError")) as live:
+            root = Path(tmp)
+            path = root/"finished"/f"{day}.json"
+            path.parent.mkdir()
+            path.write_text(json.dumps([final]))
+            with patch.object(prior,"history_finals",side_effect=AssertionError("缓存完整")):
+                self.assertIn("已结算 1 场，待核 0 场",prior.summary(today,root,root)[1])
+            live.assert_not_called()
+            path.unlink()
+            with patch.object(prior,"history_finals",return_value=[final]):
+                self.assertIn("已结算 1 场，待核 0 场",prior.summary(today,root,root)[1])
+            live.assert_not_called()
+            with patch.object(prior,"history_finals",return_value=[]):
+                result = prior.summary(today,root,root)
+                self.assertIn("待核 1 场",result[1])
+                self.assertIn("联网失败",result[-1])
+            payload = gzip.compress(json.dumps({"games":{"1":stored,"2":dict(stored,sid=2,result="平局")}}).encode())
+            with patch.object(prior.httpx,"get") as http:
+                http.return_value.raise_for_status.return_value.json.return_value = {"encoding":"base64","content":base64.b64encode(payload).decode()}
+                self.assertEqual([f["sid"] for f in prior.history_finals(day)],[1])
 
     def test_independent(self):
         self.assertEqual(bot293.risks(0,2,1),("是","是"))
