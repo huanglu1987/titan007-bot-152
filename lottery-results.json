@@ -11,5 +11,15 @@
     "generated": "2026-12-29T16:47:27",
     "previousSnapshot": "e7c3d3b7921436e487165056cf091da8a4750296",
     "format": "five-v1"
+  },
+  "27001": {
+    "number": "27001",
+    "day": "2027-01-01",
+    "drawing": "2027-01-02",
+    "games": [
+      "nine"
+    ],
+    "snapshot": "3da2db0dd55430b9b5f7b1190bcccb6924410e7b",
+    "generated": "2027-01-01T12:00:18"
   }
 }
