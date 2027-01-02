@@ -20,7 +20,33 @@
       "nine"
     ],
     "snapshot": "3da2db0dd55430b9b5f7b1190bcccb6924410e7b",
-    "generated": "2027-01-01T12:00:18"
+    "generated": "2027-01-01T12:00:18",
+    "draw": "33301333303033",
+    "drawn": "2027-01-02",
+    "results": {
+      "nine": {
+        "best": 9,
+        "first": 1,
+        "second": 0,
+        "perSlip": [
+          9,
+          8,
+          7,
+          7,
+          7
+        ],
+        "firstUnit": 798,
+        "secondUnit": 0,
+        "cost": 150,
+        "winnings": 798,
+        "net": 648
+      }
+    },
+    "sources": [
+      "https://caipiao.eastmoney.com/pub/Result/History/sfc",
+      "https://m.quncai.com/kjgg/fbNewDetail.php?lotType=5&periodNumber=27001"
+    ],
+    "checked": "2027-01-02T18:10:51+08:00"
   },
   "27002": {
     "number": "27002",
