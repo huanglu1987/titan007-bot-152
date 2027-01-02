@@ -21,5 +21,16 @@
     ],
     "snapshot": "3da2db0dd55430b9b5f7b1190bcccb6924410e7b",
     "generated": "2027-01-01T12:00:18"
+  },
+  "27002": {
+    "number": "27002",
+    "day": "2027-01-02",
+    "drawing": "2027-01-03",
+    "games": [
+      "sfc",
+      "nine"
+    ],
+    "snapshot": "95fc34f25bd975a9e0c4a73915e54541dacce025",
+    "generated": "2027-01-02T12:00:26"
   }
 }
